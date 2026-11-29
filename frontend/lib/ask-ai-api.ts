@@ -4,14 +4,10 @@
  * All requests include the JWT auth token for per-user data isolation.
  */
 
+import { getRuntimeApiBase } from '@/lib/local-agent'
+
 function getApiBase(): string {
-  if (process.env.NEXT_PUBLIC_API_URL) {
-    return process.env.NEXT_PUBLIC_API_URL
-  }
-  if (typeof window !== 'undefined' && window.location.hostname) {
-    return `${window.location.protocol}//${window.location.hostname}:8090`
-  }
-  return 'http://localhost:8090'
+  return getRuntimeApiBase()
 }
 
 function getAuthHeaders(): Record<string, string> {

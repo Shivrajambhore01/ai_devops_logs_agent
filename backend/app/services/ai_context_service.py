@@ -58,13 +58,18 @@ async def get_docker_context(user_id: str) -> str:
 
     try:
         from app.terminal.docker_terminal import docker_terminal_manager
-        containers = await asyncio.to_thread(docker_terminal_manager.discovery.list_containers)
+        containers = await asyncio.to_thread(
+            docker_terminal_manager.discovery.list_containers, True
+        )
         if containers:
-            parts.append(f"Docker containers on host ({len(containers)}):")
-            for c in containers[:15]:
+            running_count = sum(1 for c in containers if str(c.get("status", "")).lower() == "running")
+            parts.append(
+                f"Docker containers on host ({len(containers)} total, {running_count} running/live):"
+            )
+            for c in containers[:25]:
                 parts.append(
                     f"  • {c.get('name', 'unknown')} ({c.get('id', '?')[:12]}) — "
-                    f"status: {c.get('status', '?')}, image: {c.get('image', '?')}"
+                    f"status: {c.get('status', '?')}, image: {c.get('image', '?')}, ports: {c.get('ports', 'N/A')}"
                 )
         else:
             parts.append("No Docker containers detected on host.")
