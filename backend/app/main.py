@@ -18,6 +18,17 @@ app = FastAPI(
 )
 
 @app.on_event("startup")
+async def startup_event() -> None:
+    """Initialise MongoDB indexes and create Postgres tables."""
+    # ── MongoDB: ensure indexes are in place ─────────────────────────────────
+    try:
+        from app.core.mongo import ensure_indexes
+        await ensure_indexes()
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning(f"[Startup] MongoDB index creation failed: {exc}")
+
+@app.on_event("startup")
 async def create_docker_tables() -> None:
     """Create Docker Monitor tables if they don't exist yet and launch AI Worker."""
     try:

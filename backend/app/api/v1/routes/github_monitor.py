@@ -19,12 +19,10 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Header, Request, status
 from pydantic import BaseModel
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
 
-from app.core.database import get_db
 from app.core.dependencies import get_current_user_optional
-from app.models.user import User
+from app.models.mongo_user import UserDocument
+from app.services.auth_service import update_github_token
 from app.core.config import settings
 from app.llm.factory import get_llm_provider
 
@@ -43,34 +41,38 @@ class CommitAnalysisRequest(BaseModel):
     commits: Optional[List[Dict[str, Any]]] = None
 
 
-# ── Helper GitHub REST client ─────────────────────────────────────────────────
+import httpx
+
+_http_client: Optional[httpx.Client] = None
+
+def _get_http_client() -> httpx.Client:
+    global _http_client
+    if _http_client is None or _http_client.is_closed:
+        _http_client = httpx.Client(timeout=20.0, follow_redirects=True)
+    return _http_client
 
 def _github_request(endpoint: str, token: str) -> Any:
-    """Make an authenticated HTTP request to GitHub REST API."""
+    """Make an authenticated HTTP request to GitHub REST API using pooled HTTPX."""
     url = f"https://api.github.com{endpoint}" if endpoint.startswith("/") else endpoint
-    req = urllib.request.Request(
-        url,
-        headers={
-            "Authorization": f"Bearer {token.strip()}",
-            "Accept": "application/vnd.github.v3+json",
-            "User-Agent": "AI-DevOps-Agent-Monitor/1.0",
-        },
-    )
+    headers = {
+        "Authorization": f"Bearer {token.strip()}",
+        "Accept": "application/vnd.github.v3+json",
+        "User-Agent": "AI-DevOps-Agent-Monitor/1.0",
+    }
+    client = _get_http_client()
     try:
-        with urllib.request.urlopen(req, timeout=8) as response:
-            return json.loads(response.read().decode("utf-8"))
-    except urllib.error.HTTPError as err:
-        error_body = ""
-        try:
-            error_body = err.read().decode("utf-8")
-        except Exception:
-            pass
-        logger.warning(f"GitHub API error {err.code} on {endpoint}: {error_body}")
-        if err.code == 401:
+        resp = client.get(url, headers=headers)
+        if resp.status_code == 401:
             raise HTTPException(status_code=401, detail="Invalid GitHub Personal Access Token (Bad credentials)")
-        if err.code == 404:
+        if resp.status_code == 404:
             raise HTTPException(status_code=404, detail=f"GitHub resource not found ({endpoint})")
-        raise HTTPException(status_code=err.code, detail=f"GitHub API Error: {err.reason}")
+        resp.raise_for_status()
+        return resp.json()
+    except HTTPException:
+        raise
+    except httpx.TimeoutException:
+        logger.warning(f"GitHub API timed out on {endpoint}")
+        raise HTTPException(status_code=504, detail="GitHub API connection timed out. Please try again.")
     except Exception as err:
         logger.error(f"Failed to connect to GitHub API ({endpoint}): {err}")
         raise HTTPException(status_code=502, detail=f"Failed to reach GitHub API: {str(err)}")
@@ -81,20 +83,20 @@ _runtime_disconnected: bool = False
 
 
 def _resolve_token(
-    user: Optional[User] = None,
+    user: Optional[UserDocument] = None,
     passed_token: Optional[str] = None,
     header_token: Optional[str] = None,
     header_disconnected: Optional[str] = None,
 ) -> Optional[str]:
     """
-    Resolve GitHub token in strict priority:
+    Resolve GitHub token with strict per-user isolation:
     1. If client sent 'x-github-disconnected: true' and no header token, return None.
     2. 'X-GitHub-Token' header explicitly sent by client.
     3. Query param or explicit argument 'token'.
     4. Authenticated database user's stored 'user.github_token'.
-    5. Active runtime custom token saved via POST /connect.
-    6. If runtime disconnected flag is set, return None.
-    7. Fallback to settings.GITHUB_TOKEN ONLY if NOT explicitly disconnected.
+       - IMPORTANT: If user is authenticated, DO NOT fall back to other users' runtime token or system token!
+    5. ONLY IF USER IS UNAUTHENTICATED (guest):
+       Fallback to unauthenticated runtime token if not explicitly disconnected.
     """
     global _runtime_custom_token, _runtime_disconnected
 
@@ -102,26 +104,24 @@ def _resolve_token(
         return None
 
     if header_token and header_token.strip():
-        _runtime_custom_token = header_token.strip()
-        _runtime_disconnected = False
         return header_token.strip()
 
     if passed_token and passed_token.strip():
-        _runtime_custom_token = passed_token.strip()
-        _runtime_disconnected = False
         return passed_token.strip()
 
-    if user and user.github_token and user.github_token.strip():
-        return user.github_token.strip()
+    # Authenticated user: strictly isolated to user's MongoDB document
+    if user is not None:
+        if user.github_token and user.github_token.strip():
+            return user.github_token.strip()
+        # Authenticated user without a configured github_token is disconnected
+        return None
 
-    if _runtime_custom_token and _runtime_custom_token.strip():
-        return _runtime_custom_token.strip()
-
+    # Unauthenticated / guest session only
     if _runtime_disconnected:
         return None
 
-    if settings.GITHUB_TOKEN and settings.GITHUB_TOKEN.strip():
-        return settings.GITHUB_TOKEN.strip()
+    if _runtime_custom_token and _runtime_custom_token.strip():
+        return _runtime_custom_token.strip()
 
     return None
 
@@ -129,7 +129,7 @@ def _resolve_token(
 def get_resolved_token(
     request: Request,
     token: Optional[str] = Query(None),
-    current_user: User = Depends(get_current_user_optional),
+    current_user: Optional[UserDocument] = Depends(get_current_user_optional),
 ) -> Optional[str]:
     """FastAPI dependency to extract resolved GitHub token across headers, query, and user context."""
     header_token = request.headers.get("x-github-token")
@@ -197,8 +197,7 @@ async def get_github_status(
 @router.post("/connect")
 async def connect_github_token(
     payload: GitHubConnectPayload,
-    current_user: User = Depends(get_current_user_optional),
-    db: AsyncSession = Depends(get_db),
+    current_user: Optional[UserDocument] = Depends(get_current_user_optional),
 ) -> Dict[str, Any]:
     """
     Validate a provided Personal Access Token against GitHub API and persist it to runtime and user profile.
@@ -211,15 +210,14 @@ async def connect_github_token(
     # Validate directly against GitHub API using the user's provided token
     user_data = await asyncio.to_thread(_github_request, "/user", raw_token)
 
-    # Set as active runtime token
-    _runtime_custom_token = raw_token
-    _runtime_disconnected = False
-
-    # Persist in DB if user is available
+    # Persist in DB if user is authenticated (strict isolation)
     if current_user and current_user.id:
         current_user.github_token = raw_token
-        await db.commit()
-        await db.refresh(current_user)
+        await update_github_token(str(current_user.id), raw_token)
+    else:
+        # Fallback for unauthenticated guest session
+        _runtime_custom_token = raw_token
+        _runtime_disconnected = False
 
     return {
         "success": True,
@@ -238,8 +236,7 @@ async def connect_github_token(
 
 @router.post("/connect-env")
 async def connect_env_github_token(
-    current_user: User = Depends(get_current_user_optional),
-    db: AsyncSession = Depends(get_db),
+    current_user: Optional[UserDocument] = Depends(get_current_user_optional),
 ) -> Dict[str, Any]:
     """
     Connect directly using the pre-configured GITHUB_TOKEN from the environment (.env).
@@ -251,13 +248,12 @@ async def connect_env_github_token(
     raw_token = settings.GITHUB_TOKEN.strip()
     user_data = await asyncio.to_thread(_github_request, "/user", raw_token)
 
-    _runtime_custom_token = raw_token
-    _runtime_disconnected = False
-
     if current_user and current_user.id:
         current_user.github_token = raw_token
-        await db.commit()
-        await db.refresh(current_user)
+        await update_github_token(str(current_user.id), raw_token)
+    else:
+        _runtime_custom_token = raw_token
+        _runtime_disconnected = False
 
     return {
         "success": True,
@@ -276,17 +272,17 @@ async def connect_env_github_token(
 
 @router.post("/disconnect")
 async def disconnect_github(
-    current_user: User = Depends(get_current_user_optional),
-    db: AsyncSession = Depends(get_db),
+    current_user: Optional[UserDocument] = Depends(get_current_user_optional),
 ) -> Dict[str, Any]:
     """Disconnect and clear GitHub token completely."""
     global _runtime_custom_token, _runtime_disconnected
-    _runtime_custom_token = None
-    _runtime_disconnected = True
 
     if current_user and current_user.id:
         current_user.github_token = None
-        await db.commit()
+        await update_github_token(str(current_user.id), None)
+    else:
+        _runtime_custom_token = None
+        _runtime_disconnected = True
 
     return {"success": True, "message": "GitHub token disconnected successfully."}
 

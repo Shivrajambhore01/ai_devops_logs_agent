@@ -42,9 +42,9 @@ export function AIProviderBadge({ className = '' }: { className?: string }) {
       </button>
 
       {expanded && (
-        <div className="absolute right-0 top-full mt-2 z-50 w-72 rounded-xl border border-white/10 bg-[#0d0f14] shadow-2xl shadow-black/50 overflow-hidden">
+        <div className="absolute right-0 top-full mt-2 z-50 w-72 rounded-xl border border-border bg-card shadow-2xl shadow-black/20 overflow-hidden">
           {/* Header */}
-          <div className="flex items-center gap-2.5 px-4 py-3 border-b border-white/10"
+          <div className="flex items-center gap-2.5 px-4 py-3 border-b border-border"
             style={{ background: `${info.color}10` }}>
             <span className="grid size-8 place-items-center rounded-lg border"
               style={{ color: info.color, borderColor: `${info.color}30`, background: `${info.color}15` }}>
@@ -56,8 +56,8 @@ export function AIProviderBadge({ className = '' }: { className?: string }) {
             </div>
             <span className={`ml-auto text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full border ${
               info.type === 'cloud'
-                ? 'text-[#61afef] bg-[#61afef]/10 border-[#61afef]/30'
-                : 'text-[#e5c07b] bg-[#e5c07b]/10 border-[#e5c07b]/30'
+                ? 'text-blue-700 dark:text-[#61afef] bg-blue-500/10 border-blue-500/30'
+                : 'text-amber-800 dark:text-[#e5c07b] bg-amber-500/10 border-amber-500/30'
             }`}>
               {info.type}
             </span>
@@ -90,7 +90,7 @@ export function AIProviderBadge({ className = '' }: { className?: string }) {
                 {info.fallback_chain.map((step, i) => (
                   <span
                     key={i}
-                    className="inline-flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded-md border border-white/10 bg-white/5 text-muted-foreground"
+                    className="inline-flex items-center gap-1 text-[9px] font-mono px-1.5 py-0.5 rounded-md border border-border bg-muted/50 text-muted-foreground"
                   >
                     <span className="text-muted-foreground/40">{i + 1}.</span>
                     {step}
@@ -101,7 +101,7 @@ export function AIProviderBadge({ className = '' }: { className?: string }) {
           </div>
 
           {/* Footer */}
-          <div className="px-4 py-2.5 border-t border-white/10 bg-white/3">
+          <div className="px-4 py-2.5 border-t border-border bg-muted/30">
             <p className="text-[9px] text-muted-foreground/60">
               Configure via <code className="font-mono text-muted-foreground">LLM_PROVIDER</code> in{' '}
               <code className="font-mono text-muted-foreground">.env</code>

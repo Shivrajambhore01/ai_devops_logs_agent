@@ -89,5 +89,27 @@ export function useDockerAutoConnect() {
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { containers, allContainers, isConnecting, error }
+  const refresh = async () => {
+    try {
+      setIsConnecting(true)
+      setError(null)
+      const res = await autoConnectContainers()
+      const allC = res.containers || []
+      const sessionMap = res.sessions || {}
+
+      setAllContainers(allC)
+
+      const connected: ConnectedContainer[] = allC
+        .filter((c) => c.status === 'running' && sessionMap[c.id])
+        .map((c) => ({ ...c, sessionId: sessionMap[c.id] }))
+
+      setContainers(connected)
+    } catch (err: any) {
+      setError(err.message || 'Failed to connect to Docker')
+    } finally {
+      setIsConnecting(false)
+    }
+  }
+
+  return { containers, allContainers, isConnecting, error, refresh }
 }

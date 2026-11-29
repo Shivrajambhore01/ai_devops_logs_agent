@@ -8,20 +8,20 @@ interface ContainerLogPanelProps {
   container: ConnectedContainer
 }
 
-const LEVEL_COLORS: Record<string, string> = {
-  INFO:  '#98c379',
-  WARN:  '#e5c07b',
-  ERROR: '#e06c75',
-  AI:    '#c678dd',
-  DEBUG: '#56b6c2',
+const LEVEL_TEXT_CLASSES: Record<string, string> = {
+  INFO:  'text-emerald-700 dark:text-[#98c379]',
+  WARN:  'text-amber-700 dark:text-[#e5c07b]',
+  ERROR: 'text-red-600 dark:text-[#e06c75]',
+  AI:    'text-purple-700 dark:text-[#c678dd]',
+  DEBUG: 'text-cyan-700 dark:text-[#56b6c2]',
 }
 
 const LEVEL_BG: Record<string, string> = {
-  INFO:  'bg-green-900/20 text-green-400',
-  WARN:  'bg-yellow-900/20 text-yellow-400',
-  ERROR: 'bg-red-900/20 text-red-400',
-  AI:    'bg-purple-900/20 text-purple-400',
-  DEBUG: 'bg-cyan-900/20 text-cyan-400',
+  INFO:  'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold',
+  WARN:  'bg-amber-500/15 text-amber-700 dark:text-amber-400 font-bold',
+  ERROR: 'bg-red-500/15 text-red-700 dark:text-red-400 font-bold',
+  AI:    'bg-purple-500/15 text-purple-700 dark:text-purple-400 font-bold',
+  DEBUG: 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 font-bold',
 }
 
 export function ContainerLogPanel({ container }: ContainerLogPanelProps) {
@@ -181,11 +181,11 @@ export function ContainerLogPanel({ container }: ContainerLogPanelProps) {
       <div
         ref={containerRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto font-mono text-[11px] leading-5 bg-[#090d16] p-2 space-y-px"
+        className="flex-1 overflow-y-auto font-mono text-[11px] leading-5 bg-slate-50/70 dark:bg-[#090d16] p-2 space-y-px"
         style={{ scrollbarWidth: 'thin' }}
       >
         {filtered.length === 0 && (
-          <div className="text-muted-foreground text-center mt-6 text-xs">
+          <div className="text-muted-foreground text-center mt-6 text-xs font-mono">
             {wsStatus === 'CONNECTING' || wsStatus === 'CONNECTED'
               ? 'Waiting for container logs…'
               : 'No output captured.'}
@@ -216,7 +216,7 @@ export function ContainerLogPanel({ container }: ContainerLogPanelProps) {
 }
 
 function LogLine({ line }: { line: DockerLogLine }) {
-  const color = LEVEL_COLORS[line.level] || '#abb2bf'
+  const levelClass = LEVEL_TEXT_CLASSES[line.level] || 'text-slate-800 dark:text-[#abb2bf]'
   const ts = new Date(line.timestamp).toLocaleTimeString('en-US', {
     hour12: false,
     hour: '2-digit',
@@ -225,15 +225,14 @@ function LogLine({ line }: { line: DockerLogLine }) {
   })
 
   return (
-    <div className="flex items-start gap-2 hover:bg-[#12122a] px-1 rounded-sm transition-colors group">
-      <span className="text-[#3d3d52] shrink-0 select-none text-[9px] mt-px w-14">{ts}</span>
+    <div className="flex items-start gap-2 hover:bg-slate-200/60 dark:hover:bg-[#12122a] px-1 rounded-sm transition-colors group">
+      <span className="text-slate-400 dark:text-[#3d3d52] shrink-0 select-none text-[9px] mt-px w-14 font-mono">{ts}</span>
       <span
-        className="shrink-0 text-[9px] font-bold w-7 mt-px opacity-0 group-hover:opacity-100 transition-opacity"
-        style={{ color }}
+        className={`shrink-0 text-[9px] font-bold w-7 mt-px opacity-0 group-hover:opacity-100 transition-opacity font-mono ${levelClass}`}
       >
         {line.level.slice(0, 3)}
       </span>
-      <span className="break-all whitespace-pre-wrap flex-1 text-[11px]" style={{ color }}>
+      <span className={`break-all whitespace-pre-wrap flex-1 text-[11px] font-mono ${levelClass}`}>
         {line.message}
       </span>
     </div>

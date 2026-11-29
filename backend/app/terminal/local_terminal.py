@@ -76,12 +76,12 @@ class TerminalSession:
         session_id: str,
         command: str,
         working_dir: str,
-        user_id: int,
+        user_id: Any = "1",
     ):
         self.session_id    = session_id
         self.command       = command
         self.working_dir   = working_dir
-        self.user_id       = user_id
+        self.user_id       = str(user_id)
         self.status        = "STARTING"
         self.process: Optional[subprocess.Popen] = None
         self.created_at    = datetime.now(timezone.utc).isoformat()
@@ -188,7 +188,7 @@ class LocalTerminalManager:
     def __init__(self) -> None:
         self._sessions: Dict[str, TerminalSession] = {}
 
-    def create_session(self, command: str, working_dir: str, user_id: int) -> TerminalSession:
+    def create_session(self, command: str, working_dir: str, user_id: Any = "1") -> TerminalSession:
         if not _command_allowed(command):
             raise PermissionError(f"Command not in whitelist: '{command}'")
         session_id = "local_" + str(uuid.uuid4())[:8]
@@ -215,10 +215,10 @@ class LocalTerminalManager:
     def get_session(self, session_id: str) -> Optional[TerminalSession]:
         return self._sessions.get(session_id)
 
-    def list_sessions(self, user_id: Optional[int] = None):
+    def list_sessions(self, user_id: Optional[Any] = None):
         sessions = list(self._sessions.values())
         if user_id is not None:
-            sessions = [s for s in sessions if s.user_id == user_id]
+            sessions = [s for s in sessions if str(s.user_id) == str(user_id)]
         return [{
             "session_id": s.session_id,
             "command": s.command,

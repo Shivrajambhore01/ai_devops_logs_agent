@@ -1,10 +1,17 @@
 import { Analytics } from '@vercel/analytics/next'
 import type { Metadata, Viewport } from 'next'
+import { Inter } from 'next/font/google'
 import './globals.css'
 
+const inter = Inter({
+  subsets: ['latin'],
+  display: 'swap',
+  variable: '--font-inter',
+})
+
 export const metadata: Metadata = {
-  title: 'pulse/ops — AI DevOps Command Center',
-  description: 'A focused command center for understanding incidents, deployments, and production health.',
+  title: 'AI DevOps Agent — Autonomous Incident Resolution Command Center',
+  description: 'Autonomous incident investigation, real-time Docker container observability, deployment log monitoring, and AI-driven root cause analysis.',
   generator: 'v0.app',
   icons: {
     icon: [
@@ -39,8 +46,8 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en">
-      <body className="antialiased">
+    <html lang="en" className={inter.variable}>
+      <body className={`${inter.className} font-sans antialiased`}>
         {children}
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>

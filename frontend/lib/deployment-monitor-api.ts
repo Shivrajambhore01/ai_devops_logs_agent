@@ -6,9 +6,19 @@
  *   - Render
  */
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8090'
+function getApiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL
+  }
+  if (typeof window !== 'undefined' && window.location.hostname) {
+    return `${window.location.protocol}//${window.location.hostname}:8090`
+  }
+  return 'http://localhost:8090'
+}
 
 export type DeploymentPlatform = 'vercel' | 'railway' | 'render'
+
+import { getCurrentUserId } from '@/lib/auth-session'
 
 const STORAGE_KEY = 'deployment_monitor_creds'
 const STORAGE_DISCONNECTED = 'deployment_monitor_disconnected'
@@ -22,8 +32,9 @@ export interface DeploymentCreds {
 
 export function getSavedDeploymentCreds(): DeploymentCreds | null {
   if (typeof window === 'undefined') return null
+  const userId = getCurrentUserId()
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = userId ? localStorage.getItem(`${STORAGE_KEY}_${userId}`) : localStorage.getItem(STORAGE_KEY)
     return raw ? JSON.parse(raw) : null
   } catch {
     return null
@@ -32,18 +43,34 @@ export function getSavedDeploymentCreds(): DeploymentCreds | null {
 
 export function saveDeploymentCreds(creds: DeploymentCreds): void {
   if (typeof window === 'undefined') return
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(creds))
-  localStorage.removeItem(STORAGE_DISCONNECTED)
+  const userId = getCurrentUserId()
+  const serialized = JSON.stringify(creds)
+  if (userId) {
+    localStorage.setItem(`${STORAGE_KEY}_${userId}`, serialized)
+    localStorage.removeItem(`${STORAGE_DISCONNECTED}_${userId}`)
+  } else {
+    localStorage.setItem(STORAGE_KEY, serialized)
+    localStorage.removeItem(STORAGE_DISCONNECTED)
+  }
 }
 
 export function clearDeploymentCreds(): void {
   if (typeof window === 'undefined') return
+  const userId = getCurrentUserId()
+  if (userId) {
+    localStorage.removeItem(`${STORAGE_KEY}_${userId}`)
+    localStorage.setItem(`${STORAGE_DISCONNECTED}_${userId}`, 'true')
+  }
   localStorage.removeItem(STORAGE_KEY)
   localStorage.setItem(STORAGE_DISCONNECTED, 'true')
 }
 
 export function isDeploymentDisconnected(): boolean {
   if (typeof window === 'undefined') return false
+  const userId = getCurrentUserId()
+  if (userId) {
+    return localStorage.getItem(`${STORAGE_DISCONNECTED}_${userId}`) === 'true'
+  }
   return localStorage.getItem(STORAGE_DISCONNECTED) === 'true'
 }
 
@@ -61,15 +88,36 @@ function deployHeaders(creds?: DeploymentCreds | null): HeadersInit {
 }
 
 async function deployFetch<T>(path: string, init: RequestInit = {}, creds?: DeploymentCreds | null): Promise<T> {
-  const url = `${API_BASE}/api/v1/deployment-monitor${path}`
+  const base = getApiBase()
+  const url = `${base}/api/v1/deployment-monitor${path}`
   const headers = deployHeaders(creds)
-  let res = await fetch(url, { ...init, headers })
-  if (!res.ok) {
-    const fallback = url.includes('127.0.0.1')
-      ? url.replace('127.0.0.1', 'localhost')
-      : url.replace('localhost', '127.0.0.1')
-    res = await fetch(fallback, { ...init, headers })
+  const timeoutMs = path.includes('/analyze') ? 60000 : 25000
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+
+  let res: Response
+  try {
+    res = await fetch(url, { ...init, headers, signal: controller.signal })
+  } catch (netErr: any) {
+    clearTimeout(timeoutId)
+    try {
+      const fallback = url.includes('127.0.0.1')
+        ? url.replace('127.0.0.1', 'localhost')
+        : url.replace('localhost', '127.0.0.1')
+      const fallbackController = new AbortController()
+      const fallbackTimeout = setTimeout(() => fallbackController.abort(), 15000)
+      res = await fetch(fallback, { ...init, headers, signal: fallbackController.signal })
+      clearTimeout(fallbackTimeout)
+    } catch {
+      if (netErr?.name === 'AbortError') {
+        throw new Error('Connection timed out. Please check that backend is running.')
+      }
+      throw new Error('Backend server is unreachable. Please verify backend is running on port 8090.')
+    }
+  } finally {
+    clearTimeout(timeoutId)
   }
+
   if (!res.ok) {
     const err = await res.json().catch(() => ({}))
     throw new Error((err as any).detail || `Deployment Monitor error ${res.status}`)

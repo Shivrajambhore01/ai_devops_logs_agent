@@ -13,9 +13,9 @@ logger = logging.getLogger(__name__)
 T = TypeVar("T", bound=BaseModel)
 
 GEMINI_MODELS = [
-    "models/gemini-3.6-flash",
-    "models/gemini-flash-lite-latest",
+    "models/gemini-2.5-flash",
     "models/gemini-flash-latest",
+    "models/gemini-flash-lite-latest",
     "models/gemini-2.5-pro",
 ]
 
@@ -141,11 +141,14 @@ class GeminiLLMProvider(BaseLLMProvider):
     def generate_text(self, prompt: str, system_prompt: Optional[str] = None) -> str:
         full_prompt = f"{system_prompt}\n\n{prompt}" if system_prompt else prompt
 
-        # 1. Try Gemini models in priority order
+        # 1. Try Gemini models in priority order with a fast per-model timeout
         for model_name in GEMINI_MODELS:
             try:
                 model = genai.GenerativeModel(model_name)
-                res = model.generate_content(full_prompt)
+                res = model.generate_content(
+                    full_prompt,
+                    request_options={"timeout": 12},
+                )
                 if res and res.text:
                     return res.text.strip()
             except Exception as err:

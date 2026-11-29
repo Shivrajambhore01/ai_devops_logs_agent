@@ -16,9 +16,12 @@ import urllib.error
 from typing import Any, Dict, List, Optional
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Header
+from fastapi import APIRouter, HTTPException, Header, Depends
 from pydantic import BaseModel
 
+from app.core.dependencies import get_current_user_optional
+from app.models.mongo_user import UserDocument
+from app.services.auth_service import update_deployment_creds
 from app.llm.factory import get_llm_provider
 
 logger = logging.getLogger(__name__)
@@ -47,10 +50,20 @@ class LogAnalysisRequest(BaseModel):
     logs: str           # raw log text
 
 
+import httpx
+
+_http_client: Optional[httpx.Client] = None
+
+def _get_http_client() -> httpx.Client:
+    global _http_client
+    if _http_client is None or _http_client.is_closed:
+        _http_client = httpx.Client(timeout=15.0, follow_redirects=True)
+    return _http_client
+
 # ── Platform HTTP helpers ─────────────────────────────────────────────────────
 
 def _http_get(url: str, token: str, extra_headers: Optional[Dict[str, str]] = None) -> Any:
-    """Generic authenticated HTTP GET returning parsed JSON."""
+    """Generic authenticated HTTP GET returning parsed JSON using pooled HTTPX."""
     headers: Dict[str, str] = {
         "Authorization": f"Bearer {token.strip()}",
         "Accept": "application/json",
@@ -59,22 +72,19 @@ def _http_get(url: str, token: str, extra_headers: Optional[Dict[str, str]] = No
     }
     if extra_headers:
         headers.update(extra_headers)
-    req = urllib.request.Request(url, headers=headers)
+    client = _get_http_client()
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as err:
-        body = ""
-        try:
-            body = err.read().decode("utf-8")
-        except Exception:
-            pass
-        logger.warning(f"HTTP {err.code} on {url}: {body}")
-        if err.code in (401, 403):
-            raise HTTPException(status_code=401, detail=f"Invalid API token for this platform (HTTP {err.code})")
-        if err.code == 404:
+        resp = client.get(url, headers=headers)
+        if resp.status_code in (401, 403):
+            raise HTTPException(status_code=401, detail=f"Invalid API token for this platform (HTTP {resp.status_code})")
+        if resp.status_code == 404:
             raise HTTPException(status_code=404, detail="Resource not found on deployment platform")
-        raise HTTPException(status_code=err.code, detail=f"Platform API error: {err.reason}")
+        resp.raise_for_status()
+        return resp.json()
+    except HTTPException:
+        raise
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=504, detail="Deployment platform request timed out. Please try again.")
     except Exception as err:
         logger.error(f"Failed to reach deployment platform ({url}): {err}")
         raise HTTPException(status_code=502, detail=f"Cannot reach platform API: {str(err)}")
@@ -82,28 +92,20 @@ def _http_get(url: str, token: str, extra_headers: Optional[Dict[str, str]] = No
 
 def _http_post_graphql(url: str, token: str, query: str, variables: Optional[Dict] = None) -> Any:
     """POST a GraphQL query and return parsed JSON."""
-    payload = json.dumps({"query": query, "variables": variables or {}}).encode("utf-8")
-    req = urllib.request.Request(
-        url,
-        data=payload,
-        headers={
-            "Authorization": f"Bearer {token.strip()}",
-            "Content-Type": "application/json",
-            "User-Agent": "AI-DevOps-Agent-Monitor/1.0",
-        },
-    )
+    headers = {
+        "Authorization": f"Bearer {token.strip()}",
+        "Content-Type": "application/json",
+        "User-Agent": "AI-DevOps-Agent-Monitor/1.0",
+    }
+    client = _get_http_client()
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
-            return json.loads(resp.read().decode("utf-8"))
-    except urllib.error.HTTPError as err:
-        body = ""
-        try:
-            body = err.read().decode("utf-8")
-        except Exception:
-            pass
-        if err.code in (401, 403):
+        resp = client.post(url, headers=headers, json={"query": query, "variables": variables or {}})
+        if resp.status_code in (401, 403):
             raise HTTPException(status_code=401, detail="Invalid Railway API token")
-        raise HTTPException(status_code=err.code, detail=f"Railway API error: {err.reason} — {body[:200]}")
+        resp.raise_for_status()
+        return resp.json()
+    except HTTPException:
+        raise
     except Exception as err:
         raise HTTPException(status_code=502, detail=f"Cannot reach Railway API: {str(err)}")
 
@@ -113,20 +115,20 @@ def _http_post_graphql(url: str, token: str, query: str, variables: Optional[Dic
 def _vercel_get_user(token: str) -> Dict[str, Any]:
     data = _http_get("https://api.vercel.com/v2/user", token)
     user = data.get("user", data)
+    display_name = user.get("name") or user.get("username") or (user.get("email") or "").split("@")[0] or "Vercel User"
     return {
-        "id": user.get("uid", user.get("id", "")),
-        "name": user.get("name", user.get("username", "Vercel User")),
+        "id": user.get("uid") or user.get("id", ""),
+        "name": display_name,
         "email": user.get("email", ""),
-        "avatar": user.get("avatar", ""),
+        "avatar": user.get("avatar") or "",
         "platform": "vercel",
     }
 
 
 def _vercel_get_projects(token: str) -> List[Dict[str, Any]]:
     """
-    Return only projects that have at least one READY (successfully deployed) deployment.
-    For each project, resolve the latest READY deployment ID via the deployments endpoint
-    so log fetching always has a valid ID.
+    Return projects for the connected Vercel account with their latest deployment.
+    Uses latestDeployments on the project object directly for instantaneous discovery.
     """
     data = _http_get("https://api.vercel.com/v9/projects?limit=100", token)
     projects = data.get("projects", [])
@@ -135,34 +137,17 @@ def _vercel_get_projects(token: str) -> List[Dict[str, Any]]:
         project_id = p.get("id", "")
         project_name = p.get("name", "")
 
-        # Try to get the latest READY deployment from the deployments endpoint
-        # This is more reliable than latestDeployments on the project object
         deployment_id = ""
         deployment_url = ""
         created_at = ""
-        try:
-            dep_data = _http_get(
-                f"https://api.vercel.com/v6/deployments?projectId={project_id}&state=READY&limit=1",
-                token,
-            )
-            deployments = dep_data.get("deployments", [])
-            if deployments:
-                latest = deployments[0]
-                deployment_id = latest.get("uid", "")
-                deployment_url = latest.get("url", "")
-                created_at = str(latest.get("createdAt", ""))
-        except Exception:
-            # Fall back to latestDeployments on the project object
-            latest_list = p.get("latestDeployments") or []
-            ready = [d for d in latest_list if d.get("readyState") == "READY"]
-            if ready:
-                dep = ready[0]
-                deployment_id = dep.get("uid", "")
-                created_at = str(dep.get("createdAt", ""))
 
-        # Skip projects with no READY deployment at all
-        if not deployment_id:
-            continue
+        latest_list = p.get("latestDeployments") or []
+        ready = [d for d in latest_list if d.get("readyState") == "READY"] or latest_list
+        if ready:
+            dep = ready[0]
+            deployment_id = dep.get("id") or dep.get("uid") or ""
+            deployment_url = dep.get("url") or ""
+            created_at = str(dep.get("createdAt") or dep.get("readyAt") or "")
 
         url = f"https://{deployment_url}" if deployment_url and not deployment_url.startswith("http") else deployment_url
         if not url:
@@ -172,7 +157,7 @@ def _vercel_get_projects(token: str) -> List[Dict[str, Any]]:
             "id": project_id,
             "name": project_name,
             "framework": p.get("framework") or "static",
-            "status": "READY",
+            "status": "READY" if ready else "UNKNOWN",
             "url": url,
             "last_deployed": created_at,
             "deployment_id": deployment_id,
@@ -553,16 +538,41 @@ def _get_logs(platform: str, token: str, project_id: str, deployment_id: str, lo
 
 # ── Token resolution helper ───────────────────────────────────────────────────
 
-def _resolve_token(x_deploy_token: Optional[str] = None) -> Optional[str]:
-    if x_deploy_token:
-        return x_deploy_token.strip()
-    return _runtime_token
+def _resolve_creds(
+    x_deploy_token: Optional[str] = None,
+    x_deploy_platform: Optional[str] = None,
+    current_user: Optional[UserDocument] = None,
+) -> tuple[Optional[str], Optional[str]]:
+    """
+    Resolve deployment platform and token with strict per-user isolation:
+    1. Header explicitly sent by client ('X-Deploy-Token', 'X-Deploy-Platform').
+    2. Authenticated database user's stored deployment credentials in MongoDB.
+       - IMPORTANT: If user is authenticated and has no deployment credentials, DO NOT return other users' tokens!
+    3. ONLY IF USER IS UNAUTHENTICATED (guest):
+       Fallback to unauthenticated runtime platform and token if not explicitly disconnected.
+    """
+    global _runtime_platform, _runtime_token, _runtime_disconnected
 
+    header_token = x_deploy_token.strip() if x_deploy_token and x_deploy_token.strip() else None
+    header_platform = x_deploy_platform.strip().lower() if x_deploy_platform and x_deploy_platform.strip() else None
 
-def _resolve_platform(x_deploy_platform: Optional[str] = None) -> Optional[str]:
-    if x_deploy_platform:
-        return x_deploy_platform.strip().lower()
-    return _runtime_platform
+    if header_token and header_platform:
+        return header_platform, header_token
+
+    # Authenticated user: strictly isolated to user's MongoDB document
+    if current_user is not None:
+        user_platform = getattr(current_user, "deployment_platform", None)
+        user_token = getattr(current_user, "deployment_token", None)
+        if user_platform and user_token and user_token.strip():
+            return user_platform.strip().lower(), user_token.strip()
+        # Authenticated user without configured credentials is disconnected
+        return header_platform, None
+
+    # Unauthenticated / guest session only
+    if _runtime_disconnected:
+        return header_platform or _runtime_platform, None
+
+    return header_platform or _runtime_platform, header_token or _runtime_token
 
 
 # ── API Endpoints ─────────────────────────────────────────────────────────────
@@ -571,20 +581,10 @@ def _resolve_platform(x_deploy_platform: Optional[str] = None) -> Optional[str]:
 async def get_deployment_status(
     x_deploy_token: Optional[str] = Header(default=None),
     x_deploy_platform: Optional[str] = Header(default=None),
+    current_user: Optional[UserDocument] = Depends(get_current_user_optional),
 ):
     """Return current connection state for the deployment monitor."""
-    global _runtime_platform, _runtime_token, _runtime_disconnected
-
-    token = _resolve_token(x_deploy_token)
-    platform = _resolve_platform(x_deploy_platform)
-
-    if _runtime_disconnected and not token:
-        return {
-            "connected": False,
-            "platform": None,
-            "user": None,
-            "message": "Deployment monitor disconnected. Please connect with your platform credentials.",
-        }
+    platform, token = _resolve_creds(x_deploy_token, x_deploy_platform, current_user)
 
     if not token or not platform:
         return {
@@ -600,7 +600,7 @@ async def get_deployment_status(
             "connected": True,
             "platform": platform,
             "user": user,
-            "token_masked": f"{'*' * (len(token) - 6)}{token[-6:]}",
+            "token_masked": f"{'*' * (len(token) - 6)}{token[-6:]}" if len(token) > 6 else "***",
             "message": f"Connected to {platform.capitalize()} as {user.get('name', 'User')}",
         }
     except HTTPException as e:
@@ -616,8 +616,9 @@ async def get_deployment_status(
 @router.post("/connect")
 async def connect_deployment(
     payload: DeploymentConnectPayload,
+    current_user: Optional[UserDocument] = Depends(get_current_user_optional),
 ):
-    """Validate platform credentials and store them in-memory."""
+    """Validate platform credentials and store them isolated to the authenticated user."""
     global _runtime_platform, _runtime_token, _runtime_disconnected
 
     platform = payload.platform.lower().strip()
@@ -631,9 +632,14 @@ async def connect_deployment(
 
     user = _get_user(platform, token)  # raises 401 on bad creds
 
-    _runtime_platform = platform
-    _runtime_token = token
-    _runtime_disconnected = False
+    if current_user and current_user.id:
+        current_user.deployment_platform = platform
+        current_user.deployment_token = token
+        await update_deployment_creds(str(current_user.id), platform, token)
+    else:
+        _runtime_platform = platform
+        _runtime_token = token
+        _runtime_disconnected = False
 
     logger.info(f"Deployment monitor connected to {platform} as {user.get('name', '?')}")
     return {
@@ -645,13 +651,20 @@ async def connect_deployment(
 
 
 @router.post("/disconnect")
-async def disconnect_deployment():
+async def disconnect_deployment(
+    current_user: Optional[UserDocument] = Depends(get_current_user_optional),
+):
     """Clear stored deployment platform credentials."""
     global _runtime_platform, _runtime_token, _runtime_disconnected
 
-    _runtime_platform = None
-    _runtime_token = None
-    _runtime_disconnected = True
+    if current_user and current_user.id:
+        current_user.deployment_platform = None
+        current_user.deployment_token = None
+        await update_deployment_creds(str(current_user.id), None, None)
+    else:
+        _runtime_platform = None
+        _runtime_token = None
+        _runtime_disconnected = True
 
     logger.info("Deployment monitor disconnected.")
     return {"success": True, "message": "Disconnected from deployment platform."}
@@ -661,10 +674,10 @@ async def disconnect_deployment():
 async def list_deployment_projects(
     x_deploy_token: Optional[str] = Header(default=None),
     x_deploy_platform: Optional[str] = Header(default=None),
+    current_user: Optional[UserDocument] = Depends(get_current_user_optional),
 ):
     """List all projects/services for the connected platform."""
-    token = _resolve_token(x_deploy_token)
-    platform = _resolve_platform(x_deploy_platform)
+    platform, token = _resolve_creds(x_deploy_token, x_deploy_platform, current_user)
 
     if not token or not platform:
         raise HTTPException(status_code=401, detail="Not connected to any deployment platform. Please connect first.")
@@ -684,12 +697,12 @@ async def get_deployment_logs(
     log_type: str = "runtime",
     x_deploy_token: Optional[str] = Header(default=None),
     x_deploy_platform: Optional[str] = Header(default=None),
+    current_user: Optional[UserDocument] = Depends(get_current_user_optional),
 ):
     """Fetch recent deployment logs for a specific project.
     log_type: 'runtime' (latest function/access logs), 'build' (deployment build logs), or 'all'
     """
-    token = _resolve_token(x_deploy_token)
-    platform = _resolve_platform(x_deploy_platform)
+    platform, token = _resolve_creds(x_deploy_token, x_deploy_platform, current_user)
 
     if not token or not platform:
         raise HTTPException(status_code=401, detail="Not connected. Please provide credentials.")

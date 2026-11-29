@@ -7,30 +7,60 @@
  * - Deep AI Commit Intelligence
  */
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8090'
+function getApiBase(): string {
+  if (process.env.NEXT_PUBLIC_API_URL) {
+    return process.env.NEXT_PUBLIC_API_URL
+  }
+  if (typeof window !== 'undefined' && window.location.hostname) {
+    return `${window.location.protocol}//${window.location.hostname}:8090`
+  }
+  return 'http://localhost:8090'
+}
+
+import { getCurrentUserId } from '@/lib/auth-session'
 
 export const STORAGE_KEY_TOKEN = 'github_monitor_token'
 export const STORAGE_KEY_DISCONNECTED = 'github_monitor_disconnected'
 
 export function getClientGitHubToken(): string | null {
   if (typeof window === 'undefined') return null
+  const userId = getCurrentUserId()
+  if (userId) {
+    return localStorage.getItem(`${STORAGE_KEY_TOKEN}_${userId}`)
+  }
   return localStorage.getItem(STORAGE_KEY_TOKEN)
 }
 
 export function saveClientGitHubToken(token: string): void {
   if (typeof window === 'undefined') return
-  localStorage.setItem(STORAGE_KEY_TOKEN, token.trim())
-  localStorage.removeItem(STORAGE_KEY_DISCONNECTED)
+  const userId = getCurrentUserId()
+  const trimmed = token.trim()
+  if (userId) {
+    localStorage.setItem(`${STORAGE_KEY_TOKEN}_${userId}`, trimmed)
+    localStorage.removeItem(`${STORAGE_KEY_DISCONNECTED}_${userId}`)
+  } else {
+    localStorage.setItem(STORAGE_KEY_TOKEN, trimmed)
+    localStorage.removeItem(STORAGE_KEY_DISCONNECTED)
+  }
 }
 
 export function clearClientGitHubToken(): void {
   if (typeof window === 'undefined') return
+  const userId = getCurrentUserId()
+  if (userId) {
+    localStorage.removeItem(`${STORAGE_KEY_TOKEN}_${userId}`)
+    localStorage.setItem(`${STORAGE_KEY_DISCONNECTED}_${userId}`, 'true')
+  }
   localStorage.removeItem(STORAGE_KEY_TOKEN)
   localStorage.setItem(STORAGE_KEY_DISCONNECTED, 'true')
 }
 
 export function isExplicitlyDisconnected(): boolean {
   if (typeof window === 'undefined') return false
+  const userId = getCurrentUserId()
+  if (userId) {
+    return localStorage.getItem(`${STORAGE_KEY_DISCONNECTED}_${userId}`) === 'true'
+  }
   return localStorage.getItem(STORAGE_KEY_DISCONNECTED) === 'true'
 }
 
@@ -48,25 +78,30 @@ function authHeaders(): HeadersInit {
 }
 
 async function ghFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const url = `${API_BASE}/api/v1/github-monitor${path}`
+  const base = getApiBase()
+  const url = `${base}/api/v1/github-monitor${path}`
+  const timeoutMs = path.includes('/analyze') || path.includes('/deep-analysis') ? 120000 : 60000
   const controller = new AbortController()
-  const timeoutId = setTimeout(() => controller.abort(), 10000)
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs)
 
   let res: Response
   try {
     res = await fetch(url, { ...init, headers: authHeaders(), signal: controller.signal })
   } catch (netErr: any) {
     clearTimeout(timeoutId)
-    if (netErr.name === 'AbortError') {
-      throw new Error('Connection to server timed out after 10s. Please retry.')
-    }
-    // Only attempt localhost/127.0.0.1 fallback on genuine network drops (e.g. ECONNREFUSED)
+    // Attempt fallback between localhost and 127.0.0.1
     try {
       const fallback = url.includes('127.0.0.1')
         ? url.replace('127.0.0.1', 'localhost')
         : url.replace('localhost', '127.0.0.1')
-      res = await fetch(fallback, { ...init, headers: authHeaders() })
+      const fallbackController = new AbortController()
+      const fallbackTimeout = setTimeout(() => fallbackController.abort(), 20000)
+      res = await fetch(fallback, { ...init, headers: authHeaders(), signal: fallbackController.signal })
+      clearTimeout(fallbackTimeout)
     } catch {
+      if (netErr?.name === 'AbortError') {
+        throw new Error('Connection to server timed out. Please retry or verify backend connectivity.')
+      }
       throw new Error('Backend server is unreachable. Please verify backend is running on port 8090.')
     }
   } finally {

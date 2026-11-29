@@ -151,37 +151,56 @@ function formatDate(raw: string): string {
 }
 
 function healthColor(label: string): { text: string; bg: string; border: string; ring: string } {
-  if (label === 'HEALTHY') return { text: 'text-[#98c379]', bg: 'bg-[#98c379]/15', border: 'border-[#98c379]/40', ring: '#98c379' }
-  if (label === 'CRITICAL') return { text: 'text-[#e06c75]', bg: 'bg-[#e06c75]/15', border: 'border-[#e06c75]/40', ring: '#e06c75' }
-  return { text: 'text-[#e5c07b]', bg: 'bg-[#e5c07b]/15', border: 'border-[#e5c07b]/40', ring: '#e5c07b' }
+  if (label === 'HEALTHY') return { text: 'text-emerald-700 dark:text-[#98c379]', bg: 'bg-emerald-500/15', border: 'border-emerald-500/40', ring: '#10b981' }
+  if (label === 'CRITICAL') return { text: 'text-red-700 dark:text-[#e06c75]', bg: 'bg-red-500/15', border: 'border-red-500/40', ring: '#ef4444' }
+  return { text: 'text-amber-800 dark:text-[#e5c07b]', bg: 'bg-amber-500/15', border: 'border-amber-500/40', ring: '#f59e0b' }
 }
 
 function logLineColor(line: string): string {
   const l = line.toLowerCase()
-  if (l.includes('[error]') || l.includes('error') || l.includes('fatal') || l.includes('fail')) return 'text-[#e06c75]'
-  if (l.includes('[warn]') || l.includes('warning')) return 'text-[#e5c07b]'
-  if (l.includes('[info]') || l.includes('success') || l.includes('ready')) return 'text-[#98c379]'
-  if (l.includes('===')) return 'text-[#61afef] font-semibold'
-  return 'text-slate-300'
+  if (l.includes('[error]') || l.includes('error') || l.includes('fatal') || l.includes('fail') || l.includes('exception')) {
+    return 'text-red-700 dark:text-[#e06c75] font-semibold'
+  }
+  if (l.includes('[warn]') || l.includes('warning')) {
+    return 'text-amber-800 dark:text-[#e5c07b] font-medium'
+  }
+  if (l.includes('[info]') || l.includes('success') || l.includes('ready') || l.includes('completed')) {
+    return 'text-emerald-800 dark:text-[#98c379]'
+  }
+  if (l.includes('===')) {
+    return 'text-blue-800 dark:text-[#61afef] font-bold'
+  }
+  return 'text-slate-900 dark:text-slate-100'
 }
 
 const INCIDENT_SEV_STYLE: Record<string, { badge: string; border: string; bg: string; icon: string }> = {
-  CRITICAL: { badge: 'bg-[#e06c75]/20 text-[#e06c75]', border: 'border-[#e06c75]/40', bg: 'bg-[#e06c75]/5', icon: '🚨' },
-  HIGH:     { badge: 'bg-[#e5984a]/20 text-[#e5984a]', border: 'border-[#e5984a]/40', bg: 'bg-[#e5984a]/5', icon: '⚠️' },
-  MEDIUM:   { badge: 'bg-[#e5c07b]/20 text-[#e5c07b]', border: 'border-[#e5c07b]/40', bg: 'bg-[#e5c07b]/5', icon: '⚠️' },
-  LOW:      { badge: 'bg-[#98c379]/20 text-[#98c379]', border: 'border-[#98c379]/40', bg: 'bg-[#98c379]/5', icon: 'ℹ️' },
-  WARN:     { badge: 'bg-[#e5c07b]/20 text-[#e5c07b]', border: 'border-[#e5c07b]/40', bg: 'bg-[#e5c07b]/5', icon: '⚠️' },
-  ERROR:    { badge: 'bg-[#e06c75]/20 text-[#e06c75]', border: 'border-[#e06c75]/40', bg: 'bg-[#e06c75]/5', icon: '❌' },
-  INFO:     { badge: 'bg-[#61afef]/20 text-[#61afef]', border: 'border-[#61afef]/40', bg: 'bg-[#61afef]/5', icon: 'ℹ️' },
+  CRITICAL: { badge: 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30', border: 'border-red-500/40 dark:border-red-500/40', bg: 'bg-red-500/[0.04] dark:bg-red-500/10', icon: '🚨' },
+  HIGH:     { badge: 'bg-orange-500/15 text-orange-800 dark:text-orange-300 border border-orange-500/30', border: 'border-orange-500/40 dark:border-orange-500/40', bg: 'bg-orange-500/[0.04] dark:bg-orange-500/10', icon: '⚠️' },
+  MEDIUM:   { badge: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30', border: 'border-amber-500/40 dark:border-amber-500/40', bg: 'bg-amber-500/[0.04] dark:bg-amber-500/10', icon: '⚠️' },
+  LOW:      { badge: 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border border-emerald-500/30', border: 'border-emerald-500/40 dark:border-emerald-500/40', bg: 'bg-emerald-500/[0.04] dark:bg-emerald-500/10', icon: 'ℹ️' },
+  WARN:     { badge: 'bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30', border: 'border-amber-500/40 dark:border-amber-500/40', bg: 'bg-amber-500/[0.04] dark:bg-amber-500/10', icon: '⚠️' },
+  ERROR:    { badge: 'bg-red-500/15 text-red-700 dark:text-red-300 border border-red-500/30', border: 'border-red-500/40 dark:border-red-500/40', bg: 'bg-red-500/[0.04] dark:bg-red-500/10', icon: '❌' },
+  INFO:     { badge: 'bg-blue-500/15 text-blue-800 dark:text-blue-300 border border-blue-500/30', border: 'border-blue-500/40 dark:border-blue-500/40', bg: 'bg-blue-500/[0.04] dark:bg-blue-500/10', icon: 'ℹ️' },
 }
 
 function FormattedLogLine({ line, isNewError }: { line: string; isNewError: boolean }) {
   const httpMatch = line.match(/\[(GET|POST|PUT|DELETE|PATCH|OPTIONS)\s+(\d{3})\]/i)
   const routeMatch = line.match(/\[(\/[^\]]+)\]/)
 
-  const timeMatch = line.match(/^\[(\d{2}:\d{2}:\d{2})\]/)
-  const timeStr = timeMatch ? timeMatch[1] : ''
-  let content = timeMatch ? line.slice(timeMatch[0].length).trim() : line
+  let timeStr = ''
+  let content = line
+  const timeMatch = line.match(/^\[?(\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?)\]?\s*/)
+  if (timeMatch) {
+    timeStr = timeMatch[1]
+    content = line.slice(timeMatch[0].length).trim()
+  }
+
+  let streamTag: 'STDOUT' | 'STDERR' | null = null
+  const streamMatch = content.match(/^\[(STDOUT|STDERR)\]\s*/i)
+  if (streamMatch) {
+    streamTag = streamMatch[1].toUpperCase() as 'STDOUT' | 'STDERR'
+    content = content.slice(streamMatch[0].length).trim()
+  }
 
   let method = httpMatch ? httpMatch[1].toUpperCase() : ''
   let statusNum = httpMatch ? parseInt(httpMatch[2]) : 0
@@ -201,19 +220,30 @@ function FormattedLogLine({ line, isNewError }: { line: string; isNewError: bool
 
   return (
     <div
-      className={`group flex items-start gap-2 py-0.5 px-2 rounded font-mono text-[11px] leading-relaxed transition-colors hover:bg-white/[0.04] ${
+      className={`group flex items-start gap-2 py-0.5 px-2 rounded font-mono text-[11px] leading-relaxed transition-colors hover:bg-muted/50 ${
         isNewError
-          ? 'bg-[#e06c75]/15 border-l-2 border-[#e06c75]'
+          ? 'bg-red-500/15 border-l-2 border-red-500'
           : isError
-          ? 'bg-[#e06c75]/5 border-l-2 border-[#e06c75]/60'
+          ? 'bg-red-500/10 border-l-2 border-red-500/60'
           : isWarn
-          ? 'bg-[#e5c07b]/5 border-l-2 border-[#e5c07b]/60'
+          ? 'bg-amber-500/10 border-l-2 border-amber-500/60'
           : ''
       }`}
     >
       {timeStr && (
-        <span className="text-[#5c6370] text-[10px] shrink-0 select-none mt-0.5 w-14">
+        <span className="text-slate-600 dark:text-slate-400 font-medium text-[10px] shrink-0 select-none mt-0.5 w-14 font-mono">
           {timeStr}
+        </span>
+      )}
+
+      {streamTag === 'STDOUT' && (
+        <span className="text-[9px] font-mono font-medium px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-300/60 dark:border-slate-700 shrink-0 select-none">
+          STDOUT
+        </span>
+      )}
+      {streamTag === 'STDERR' && (
+        <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-800 dark:text-amber-300 border border-amber-500/30 shrink-0 select-none">
+          STDERR
         </span>
       )}
 
@@ -221,10 +251,10 @@ function FormattedLogLine({ line, isNewError }: { line: string; isNewError: bool
         <span
           className={`shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded font-mono ${
             statusNum >= 500
-              ? 'bg-[#e06c75]/20 text-[#e06c75] border border-[#e06c75]/40'
+              ? 'bg-red-500/20 text-red-700 dark:text-red-400 border border-red-500/40'
               : statusNum >= 400
-              ? 'bg-[#e5c07b]/20 text-[#e5c07b] border border-[#e5c07b]/40'
-              : 'bg-[#98c379]/20 text-[#98c379] border border-[#98c379]/40'
+              ? 'bg-amber-500/20 text-amber-800 dark:text-amber-400 border border-amber-500/40'
+              : 'bg-emerald-500/20 text-emerald-800 dark:text-emerald-400 border border-emerald-500/40'
           }`}
         >
           {method || 'HTTP'} {statusNum}
@@ -232,7 +262,7 @@ function FormattedLogLine({ line, isNewError }: { line: string; isNewError: bool
       )}
 
       {route && (
-        <span className="text-[#61afef] font-semibold text-[11px] shrink-0">
+        <span className="text-blue-700 dark:text-[#61afef] font-semibold text-[11px] shrink-0 font-mono">
           {route}
         </span>
       )}
@@ -250,10 +280,11 @@ function CredentialGuide({ platform }: { platform: DeploymentPlatform }) {
   const [open, setOpen] = useState(false)
   const meta = getPlatformMeta(platform)
   return (
-    <div className="mt-3 rounded-lg border border-dashed border-slate-600/50 overflow-hidden">
+    <div className="mt-3 rounded-lg border border-border bg-muted/20 overflow-hidden">
       <button
+        type="button"
         onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between px-4 py-2.5 text-xs text-slate-400 hover:text-slate-200 hover:bg-white/5 transition-colors"
+        className="w-full flex items-center justify-between px-4 py-2.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors cursor-pointer"
       >
         <span className="flex items-center gap-2">
           <Info className="size-3.5" />
@@ -262,10 +293,10 @@ function CredentialGuide({ platform }: { platform: DeploymentPlatform }) {
         {open ? <ChevronUp className="size-3.5" /> : <ChevronDown className="size-3.5" />}
       </button>
       {open && (
-        <div className="px-4 pb-4 pt-1 bg-black/20">
+        <div className="px-4 pb-4 pt-1 bg-muted/30 border-t border-border">
           <ol className="space-y-1.5">
             {meta.tokenSteps.map((step, i) => (
-              <li key={i} className="flex items-start gap-2.5 text-xs text-slate-400">
+              <li key={i} className="flex items-start gap-2.5 text-xs text-muted-foreground">
                 <span className="flex-shrink-0 size-4 rounded-full bg-primary/20 text-primary flex items-center justify-center text-[10px] font-bold mt-0.5">
                   {i + 1}
                 </span>
@@ -296,7 +327,7 @@ function HealthGauge({ score, label }: { score: number; label: string }) {
     <div className="flex flex-col items-center gap-2">
       <div className="relative size-24">
         <svg className="size-24 -rotate-90" viewBox="0 0 80 80">
-          <circle cx="40" cy="40" r="36" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="8" />
+          <circle cx="40" cy="40" r="36" fill="none" className="text-slate-200 dark:text-white/10 stroke-current" strokeWidth="8" />
           <circle
             cx="40" cy="40" r="36" fill="none"
             stroke={colors.ring} strokeWidth="8"
@@ -308,10 +339,10 @@ function HealthGauge({ score, label }: { score: number; label: string }) {
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center">
           <span className={`text-2xl font-bold tabular-nums ${colors.text}`}>{score}</span>
-          <span className="text-[9px] text-slate-500 uppercase tracking-wider">score</span>
+          <span className="text-[9px] text-slate-500 dark:text-slate-400 font-bold uppercase tracking-wider">score</span>
         </div>
       </div>
-      <span className={`text-xs font-bold uppercase tracking-widest px-2 py-0.5 rounded-full border ${colors.bg} ${colors.border} ${colors.text}`}>
+      <span className={`text-xs font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-full border ${colors.bg} ${colors.border} ${colors.text}`}>
         {label}
       </span>
     </div>
@@ -369,20 +400,21 @@ export function DeploymentMonitor() {
   useEffect(() => {
     if (isDeploymentDisconnected()) return
     const saved = getSavedDeploymentCreds()
-    if (!saved) return
-    setSelectedPlatform(saved.platform)
-    setConnecting(true)
+    if (saved) {
+      setSelectedPlatform(saved.platform)
+      if (saved.token) setTokenInput(saved.token)
+    }
     getDeploymentStatus(saved)
       .then(status => {
-        if (status.connected && status.user) {
+        if (status.connected && status.user && status.platform) {
           setConnectedUser(status.user)
-          setConnectedPlatform(saved.platform)
+          setConnectedPlatform(status.platform)
+          setSelectedPlatform(status.platform)
           setPhase('projects')
-          loadProjects(saved)
+          loadProjects(saved || { platform: status.platform, token: '' })
         }
       })
       .catch(() => {})
-      .finally(() => setConnecting(false))
   }, [])
 
   // Auto-refresh logs every 10 seconds when enabled
@@ -556,11 +588,12 @@ export function DeploymentMonitor() {
               {PLATFORMS.map(p => (
                 <button
                   key={p.key}
+                  type="button"
                   onClick={() => { setSelectedPlatform(p.key); setConnectError('') }}
-                  className={`flex flex-col items-center gap-2 py-4 px-2 rounded-xl border transition-all duration-200 text-center ${
+                  className={`flex flex-col items-center gap-2 py-4 px-2 rounded-xl border-2 transition-all duration-200 text-center cursor-pointer ${
                     selectedPlatform === p.key
-                      ? `border-primary/70 bg-primary/10 shadow-lg shadow-primary/10`
-                      : 'border-white/10 bg-white/5 hover:border-white/20 hover:bg-white/10'
+                      ? `border-primary bg-primary/10 shadow-md shadow-primary/10`
+                      : 'border-border bg-card hover:border-primary/40 hover:bg-muted/40'
                   }`}
                   style={{ color: selectedPlatform === p.key ? p.color : undefined }}
                 >
@@ -573,23 +606,41 @@ export function DeploymentMonitor() {
           </div>
 
           {/* Token Input */}
-          <div className="mb-2">
-            <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-2 block">
-              {getPlatformMeta(selectedPlatform).name} API Token
-            </label>
+          <div className="mb-3">
+            <div className="flex items-center justify-between mb-2">
+              <label className="text-xs font-semibold uppercase tracking-widest text-muted-foreground block">
+                {getPlatformMeta(selectedPlatform).name} API Token
+              </label>
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const text = await navigator.clipboard.readText()
+                    if (text) {
+                      setTokenInput(text.trim())
+                      setConnectError('')
+                    }
+                  } catch {}
+                }}
+                className="text-[11px] text-primary hover:underline flex items-center gap-1 cursor-pointer font-medium"
+              >
+                Paste from clipboard
+              </button>
+            </div>
             <div className="relative">
-              <KeyRound className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
+              <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
               <input
                 type={showToken ? 'text' : 'password'}
                 value={tokenInput}
                 onChange={e => { setTokenInput(e.target.value); setConnectError('') }}
                 onKeyDown={e => e.key === 'Enter' && doConnect()}
                 placeholder={`Paste your ${getPlatformMeta(selectedPlatform).name} token here…`}
-                className="w-full pl-9 pr-10 py-3 bg-white/5 border border-white/10 rounded-xl text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 transition-all font-mono"
+                className="w-full pl-10 pr-11 py-3.5 bg-card border-2 border-border focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-xl text-sm text-foreground placeholder:text-muted-foreground/60 transition-all font-mono shadow-sm outline-none"
               />
               <button
+                type="button"
                 onClick={() => setShowToken(s => !s)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
               >
                 {showToken ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
               </button>
@@ -609,9 +660,10 @@ export function DeploymentMonitor() {
 
           {/* Connect Button */}
           <button
+            type="button"
             onClick={doConnect}
             disabled={connecting || !tokenInput.trim()}
-            className="mt-4 w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 active:scale-[0.99] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-primary/20"
+            className="mt-4 w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-xl bg-primary text-primary-foreground font-semibold text-sm hover:bg-primary/90 active:scale-[0.99] transition-all disabled:opacity-50 disabled:cursor-not-allowed shadow-lg shadow-primary/20 cursor-pointer"
           >
             {connecting ? (
               <><Loader2 className="size-4 animate-spin" /> Connecting…</>
@@ -671,7 +723,7 @@ export function DeploymentMonitor() {
             value={search}
             onChange={e => setSearch(e.target.value)}
             placeholder="Search projects…"
-            className="w-full pl-9 pr-4 py-2.5 bg-white/5 border border-white/10 rounded-xl text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-all"
+            className="w-full pl-9 pr-4 py-2.5 bg-background border border-border rounded-xl text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50 transition-all shadow-xs"
           />
         </div>
 
@@ -708,11 +760,11 @@ export function DeploymentMonitor() {
               <button
                 key={project.id}
                 onClick={() => doSelectProject(project)}
-                className="group relative text-left p-4 rounded-xl border border-white/10 bg-white/5 hover:border-primary/40 hover:bg-primary/5 transition-all duration-200 hover:shadow-lg hover:shadow-primary/10 active:scale-[0.99]"
+                className="group relative text-left p-4 rounded-xl border border-border bg-card hover:border-primary/50 hover:bg-muted/30 transition-all duration-200 hover:shadow-md active:scale-[0.99]"
               >
                 <div className="flex items-start justify-between mb-3">
                   <div className="flex items-center gap-2">
-                    <div className="size-8 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center" style={{ color: meta.color }}>
+                    <div className="size-8 rounded-lg bg-muted border border-border flex items-center justify-center" style={{ color: meta.color }}>
                       <Rocket className="size-4" />
                     </div>
                     <div>
@@ -779,30 +831,33 @@ export function DeploymentMonitor() {
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={() => setAutoRefresh(r => !r)}
-              className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-all ${
+              className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-lg border transition-all cursor-pointer ${
                 autoRefresh
-                  ? 'border-[#98c379]/40 text-[#98c379] bg-[#98c379]/10'
-                  : 'border-white/10 text-muted-foreground hover:bg-white/5'
+                  ? 'border-emerald-500/40 text-emerald-700 dark:text-[#98c379] bg-emerald-500/10'
+                  : 'border-border text-muted-foreground hover:text-foreground hover:bg-muted/40'
               }`}
             >
               <span className={`size-1.5 rounded-full flex-shrink-0 ${
-                autoRefresh ? 'bg-[#98c379] animate-pulse' : 'bg-muted-foreground/40'
+                autoRefresh ? 'bg-emerald-500 dark:bg-[#98c379] animate-pulse' : 'bg-muted-foreground/40'
               }`} />
               {autoRefresh ? 'Live · 10s' : 'Live Off'}
             </button>
             <button
+              type="button"
               onClick={() => doFetchLogs(selectedProject, false)}
               disabled={loadingLogs}
-              className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-lg border border-white/10 hover:bg-white/5 transition-all disabled:opacity-50"
+              className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground px-3 py-1.5 rounded-lg border border-border bg-card hover:bg-muted/40 transition-all disabled:opacity-50 cursor-pointer shadow-xs"
             >
               <RefreshCw className={`size-3.5 ${loadingLogs ? 'animate-spin' : ''}`} />
               Refresh
             </button>
             <button
+              type="button"
               onClick={() => logText && doAnalyze(selectedProject, logText)}
               disabled={analyzing || !logText}
-              className="flex items-center gap-1.5 text-xs text-primary hover:text-primary/80 px-3 py-1.5 rounded-lg border border-primary/30 hover:bg-primary/10 transition-all disabled:opacity-50"
+              className="flex items-center gap-1.5 text-xs text-primary hover:text-primary/80 px-3 py-1.5 rounded-lg border border-primary/30 hover:bg-primary/10 transition-all disabled:opacity-50 cursor-pointer shadow-xs"
             >
               <Sparkles className={`size-3.5 ${analyzing ? 'animate-pulse' : ''}`} />
               {analyzing ? 'Analysing…' : 'Re-analyse'}
@@ -812,17 +867,17 @@ export function DeploymentMonitor() {
 
         {/* ⚡ Error auto-detected banner */}
         {newErrorLines.length > 0 && (
-          <div className="flex items-start gap-3 px-4 py-3 rounded-xl border border-[#e06c75]/40 bg-[#e06c75]/10">
-            <AlertTriangle className="size-4 flex-shrink-0 mt-0.5 text-[#e06c75] animate-pulse" />
+          <div className="flex items-start gap-3 px-4 py-3 rounded-xl border border-red-500/40 bg-red-500/10">
+            <AlertTriangle className="size-4 flex-shrink-0 mt-0.5 text-red-500 animate-pulse" />
             <div className="flex-1 min-w-0">
-              <p className="text-xs font-bold text-[#e06c75]">
+              <p className="text-xs font-bold text-red-600 dark:text-red-400">
                 {errorAutoAnalyzing
                   ? '⚡ New errors detected — AI is re-analysing automatically…'
                   : `⚡ ${newErrorLines.length} new error line${newErrorLines.length > 1 ? 's' : ''} detected in latest poll`}
               </p>
-              <code className="text-[10px] mt-1 font-mono block truncate text-[#e06c75]/70">{newErrorLines[0]}</code>
+              <code className="text-[10px] mt-1 font-mono block truncate text-red-600/80 dark:text-red-400/80">{newErrorLines[0]}</code>
             </div>
-            <button onClick={() => setNewErrorLines([])} className="text-[#e06c75]/50 hover:text-[#e06c75] flex-shrink-0 transition-colors">
+            <button onClick={() => setNewErrorLines([])} className="text-red-500/50 hover:text-red-500 flex-shrink-0 transition-colors cursor-pointer">
               <XCircle className="size-4" />
             </button>
           </div>
@@ -836,28 +891,30 @@ export function DeploymentMonitor() {
               <div className="flex items-center gap-2">
                 <p className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">Deployment Logs</p>
                 {/* Mode Selector: Runtime Logs vs Build Logs */}
-                <div className="flex items-center bg-white/5 p-0.5 rounded-lg border border-white/10">
+                <div className="flex items-center bg-muted/50 p-0.5 rounded-lg border border-border">
                   <button
+                    type="button"
                     onClick={() => {
                       setLogType('runtime')
                       doFetchLogs(selectedProject, false, 'runtime')
                     }}
-                    className={`px-2.5 py-1 text-[11px] font-mono font-medium rounded-md transition-all ${
+                    className={`px-2.5 py-1 text-[11px] font-mono font-medium rounded-md transition-all cursor-pointer ${
                       logType === 'runtime'
-                        ? 'bg-primary/20 text-primary border border-primary/40 shadow-sm'
+                        ? 'bg-background text-foreground border border-border shadow-xs font-bold'
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     ⚡ Runtime Logs
                   </button>
                   <button
+                    type="button"
                     onClick={() => {
                       setLogType('build')
                       doFetchLogs(selectedProject, false, 'build')
                     }}
-                    className={`px-2.5 py-1 text-[11px] font-mono font-medium rounded-md transition-all ${
+                    className={`px-2.5 py-1 text-[11px] font-mono font-medium rounded-md transition-all cursor-pointer ${
                       logType === 'build'
-                        ? 'bg-primary/20 text-primary border border-primary/40 shadow-sm'
+                        ? 'bg-background text-foreground border border-border shadow-xs font-bold'
                         : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
@@ -954,7 +1011,7 @@ export function DeploymentMonitor() {
             </div>
 
             {/* Log Stream Box */}
-            <div className="relative rounded-xl border border-border bg-[#0a0f1d] overflow-hidden shadow-xs">
+            <div className="relative rounded-xl border border-border bg-slate-50/70 dark:bg-[#0a0f1d] overflow-hidden shadow-xs">
               {loadingLogs && !logText && (
                 <div className="flex items-center justify-center py-16 gap-2 text-muted-foreground">
                   <Loader2 className="size-5 animate-spin text-primary" />
@@ -1017,12 +1074,12 @@ export function DeploymentMonitor() {
             </div>
 
             {/* Docker Monitor Style Tabs */}
-            <div className="flex border-b border-white/10 shrink-0 bg-white/[0.02] rounded-t-xl overflow-hidden">
+            <div className="flex border-b border-border shrink-0 bg-muted/40 rounded-t-xl overflow-hidden">
               <button
                 onClick={() => setAiTab('incidents')}
                 className={`flex-1 py-2.5 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
                   aiTab === 'incidents'
-                    ? 'text-white border-b-2 border-primary font-bold bg-white/5'
+                    ? 'text-foreground border-b-2 border-primary font-bold bg-background shadow-xs'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -1032,7 +1089,7 @@ export function DeploymentMonitor() {
                 onClick={() => setAiTab('metrics')}
                 className={`flex-1 py-2.5 text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
                   aiTab === 'metrics'
-                    ? 'text-white border-b-2 border-[#61afef] font-bold bg-white/5'
+                    ? 'text-foreground border-b-2 border-blue-600 dark:border-[#61afef] font-bold bg-background shadow-xs'
                     : 'text-muted-foreground hover:text-foreground'
                 }`}
               >
@@ -1041,21 +1098,21 @@ export function DeploymentMonitor() {
             </div>
 
             {analyzing && (
-              <div className="rounded-xl border border-white/10 bg-white/5 p-8 flex flex-col items-center justify-center gap-3 text-muted-foreground">
+              <div className="rounded-xl border border-border bg-card/60 dark:bg-white/5 p-8 flex flex-col items-center justify-center gap-3 text-muted-foreground">
                 <div className="size-10 rounded-full border-2 border-primary/30 border-t-primary animate-spin" />
                 <p className="text-xs text-center font-medium">AI is performing deep incident analysis on your deployment logs…</p>
               </div>
             )}
 
             {analysisError && !analyzing && (
-              <div className="rounded-xl border border-[#e06c75]/30 bg-[#e06c75]/10 p-4 text-xs text-[#e06c75] flex items-start gap-2">
+              <div className="rounded-xl border border-red-500/30 bg-red-500/10 p-4 text-xs text-red-600 dark:text-[#e06c75] flex items-start gap-2">
                 <AlertTriangle className="size-4 flex-shrink-0 mt-0.5" />
                 {analysisError}
               </div>
             )}
 
             {!analyzing && !analysis && !analysisError && (
-              <div className="rounded-xl border border-white/10 bg-white/5 p-8 flex flex-col items-center justify-center gap-3 text-muted-foreground">
+              <div className="rounded-xl border border-border bg-card/60 dark:bg-white/5 p-8 flex flex-col items-center justify-center gap-3 text-muted-foreground">
                 <Sparkles className="size-8 opacity-20" />
                 <p className="text-xs text-center">AI analysis will appear once logs are loaded.</p>
               </div>
@@ -1063,12 +1120,12 @@ export function DeploymentMonitor() {
 
             {/* TAB 1: DOCKER MONITOR STYLE INCIDENT CARDS */}
             {analysis && !analyzing && aiTab === 'incidents' && (
-              <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-white/10">
+              <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-border">
                 {(!analysis.errors || analysis.errors.length === 0) ? (
-                  <div className="rounded-xl border border-[#98c379]/30 bg-[#98c379]/5 p-8 text-center space-y-2">
+                  <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-8 text-center space-y-2">
                     <span className="text-3xl">✅</span>
-                    <p className="text-sm font-bold text-white">All Systems Operational</p>
-                    <p className="text-xs text-muted-foreground max-w-xs mx-auto">
+                    <p className="text-sm font-bold text-foreground">All Systems Operational</p>
+                    <p className="text-xs text-muted-foreground max-w-xs mx-auto font-medium">
                       No critical errors or fatal exceptions detected in the current deployment logs.
                     </p>
                   </div>
@@ -1082,28 +1139,28 @@ export function DeploymentMonitor() {
                     return (
                       <div
                         key={cardId}
-                        className={`rounded-xl border ${s.border} ${s.bg} overflow-hidden transition-all`}
+                        className={`rounded-xl border ${s.border} ${s.bg} overflow-hidden transition-all shadow-xs`}
                       >
                         {/* Header Button */}
                         <button
                           onClick={() => setExpandedIncidentId(isOpen ? null : cardId)}
-                          className="w-full flex items-start justify-between px-4 py-3 text-left hover:bg-white/[0.03] transition-colors"
+                          className="w-full flex items-start justify-between px-4 py-3 text-left hover:bg-muted/40 transition-colors"
                         >
                           <div className="flex items-start gap-3 flex-1 min-w-0">
                             <span className="text-base mt-0.5">{s.icon}</span>
                             <div className="flex-1 min-w-0">
-                              <p className="text-xs font-bold text-white leading-snug">
+                              <p className="text-xs font-bold text-slate-900 dark:text-slate-100 leading-snug">
                                 {inc.title || inc.explanation || inc.line}
                               </p>
                               <div className="flex items-center gap-2 mt-1.5 flex-wrap">
-                                <span className="text-[10px] text-[#5c6370]">
+                                <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
                                   {inc.timestamp || 'Recent'}
                                 </span>
-                                <span className="text-[10px] text-[#61afef] font-mono px-1.5 py-0.2 rounded bg-[#1e1e2e]">
+                                <span className="text-[10px] text-blue-700 dark:text-blue-300 font-mono px-1.5 py-0.5 rounded bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 font-semibold">
                                   {selectedProject.name}
                                 </span>
                                 {inc.confidence && (
-                                  <span className="text-[10px] text-[#5c6370]">
+                                  <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">
                                     · {Math.round(inc.confidence * 100)}% confidence
                                   </span>
                                 )}
@@ -1114,7 +1171,7 @@ export function DeploymentMonitor() {
                             <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded font-mono ${s.badge}`}>
                               {sev}
                             </span>
-                            <span className="text-[#5c6370] text-xs font-bold">
+                            <span className="text-slate-600 dark:text-slate-400 text-xs font-bold">
                               {isOpen ? '↑' : '↓'}
                             </span>
                           </div>
@@ -1122,20 +1179,20 @@ export function DeploymentMonitor() {
 
                         {/* Expanded Docker Monitor Style Details */}
                         {isOpen && (
-                          <div className="px-4 pb-4 pt-3 space-y-3 border-t border-white/10 bg-[#070712]">
+                          <div className="px-4 pb-4 pt-3 space-y-3 border-t border-border bg-slate-50/80 dark:bg-[#070712]">
                             {/* Raw Log Line Snippet */}
-                            <div className="bg-[#05050c] rounded-lg border border-[#2a2a3e] p-2.5 font-mono text-[10px] text-[#abb2bf] overflow-x-auto whitespace-pre-wrap">
-                              <span className="text-[#5c6370] select-none">$ LOG: </span>
-                              <span className="text-[#e06c75]">{inc.line}</span>
+                            <div className="bg-slate-100 dark:bg-[#05050c] rounded-lg border border-border p-2.5 font-mono text-[10px] text-slate-900 dark:text-slate-200 overflow-x-auto whitespace-pre-wrap">
+                              <span className="text-slate-500 dark:text-muted-foreground select-none font-bold">$ LOG: </span>
+                              <span className="text-red-700 dark:text-red-400 font-medium">{inc.line}</span>
                             </div>
 
                             {/* What Happened */}
                             {inc.what_happened && (
                               <div>
-                                <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#61afef] uppercase tracking-wider mb-1">
+                                <div className="flex items-center gap-1.5 text-[10px] font-bold text-blue-700 dark:text-blue-400 uppercase tracking-wider mb-1">
                                   <span>🔍</span> What Happened
                                 </div>
-                                <p className="text-xs text-[#abb2bf] leading-relaxed pl-1">
+                                <p className="text-xs text-slate-800 dark:text-slate-300 leading-relaxed pl-1 font-medium">
                                   {inc.what_happened}
                                 </p>
                               </div>
@@ -1144,10 +1201,10 @@ export function DeploymentMonitor() {
                             {/* Technical Root Cause */}
                             {inc.why_it_happened && (
                               <div>
-                                <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#e5c07b] uppercase tracking-wider mb-1">
+                                <div className="flex items-center gap-1.5 text-[10px] font-bold text-amber-700 dark:text-amber-400 uppercase tracking-wider mb-1">
                                   <span>🎯</span> Technical Root Cause
                                 </div>
-                                <p className="text-xs text-[#abb2bf] leading-relaxed pl-1">
+                                <p className="text-xs text-slate-800 dark:text-slate-300 leading-relaxed pl-1 font-medium">
                                   {inc.why_it_happened}
                                 </p>
                               </div>
@@ -1156,10 +1213,10 @@ export function DeploymentMonitor() {
                             {/* Recommended Solution & Fix */}
                             {inc.recommended_fix && (
                               <div>
-                                <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#98c379] uppercase tracking-wider mb-1">
+                                <div className="flex items-center gap-1.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider mb-1">
                                   <span>🛠️</span> Recommended Solution & Fix
                                 </div>
-                                <div className="text-xs text-[#abb2bf] leading-relaxed pl-1 bg-[#0a0a14] p-2.5 rounded-lg border border-[#2a2a3e] whitespace-pre-wrap">
+                                <div className="text-xs text-slate-900 dark:text-slate-100 leading-relaxed pl-1 bg-white dark:bg-[#0a0a14] p-3 rounded-lg border border-border shadow-xs whitespace-pre-wrap font-medium">
                                   {inc.recommended_fix}
                                 </div>
                               </div>
@@ -1168,23 +1225,23 @@ export function DeploymentMonitor() {
                             {/* Actionable Terminal Commands */}
                             {inc.suggested_commands && inc.suggested_commands.length > 0 && (
                               <div>
-                                <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#c678dd] uppercase tracking-wider mb-1">
-                                  <Terminal className="size-3 text-[#c678dd]" /> Actionable Terminal Commands
+                                <div className="flex items-center gap-1.5 text-[10px] font-bold text-purple-700 dark:text-purple-400 uppercase tracking-wider mb-1">
+                                  <Terminal className="size-3 text-purple-700 dark:text-purple-400" /> Actionable Terminal Commands
                                 </div>
                                 <div className="space-y-1.5 pl-1">
                                   {inc.suggested_commands.map((cmd, cIdx) => (
                                     <div
                                       key={cIdx}
-                                      className="flex items-center gap-2 bg-[#0d0d1a] rounded-lg px-2.5 py-1.5 border border-[#2a2a3e]"
+                                      className="flex items-center gap-2 bg-white dark:bg-[#0d0d1a] rounded-lg px-2.5 py-1.5 border border-border shadow-xs"
                                     >
-                                      <span className="text-[#56b6c2] text-[10px] font-mono">$</span>
-                                      <code className="text-[10px] text-[#abb2bf] font-mono flex-1 truncate">{cmd}</code>
+                                      <span className="text-cyan-700 dark:text-[#56b6c2] text-[10px] font-mono font-bold">$</span>
+                                      <code className="text-[11px] text-slate-900 dark:text-slate-100 font-mono font-medium flex-1 truncate">{cmd}</code>
                                       <button
                                         onClick={(e) => {
                                           e.stopPropagation()
                                           handleCopyCmd(cmd)
                                         }}
-                                        className="text-[9px] font-mono text-[#5c6370] hover:text-[#61afef] px-1.5 py-0.5 rounded bg-[#1e1e2e] transition-colors"
+                                        className="text-[9px] font-mono text-slate-700 dark:text-slate-300 hover:text-primary px-2 py-0.5 rounded bg-slate-200/80 dark:bg-[#1e1e2e] border border-slate-300 dark:border-slate-700 transition-colors font-bold cursor-pointer"
                                       >
                                         {copiedCmd === cmd ? 'COPIED!' : 'COPY'}
                                       </button>
@@ -1199,7 +1256,7 @@ export function DeploymentMonitor() {
                               <button
                                 onClick={() => logText && doAnalyze(selectedProject, logText)}
                                 disabled={analyzing}
-                                className="text-[9px] font-mono px-2.5 py-1 rounded bg-[#c678dd]/10 text-[#c678dd] border border-[#c678dd]/30 hover:bg-[#c678dd]/20 transition-all flex items-center gap-1.5"
+                                className="text-[10px] font-mono px-3 py-1 rounded bg-purple-500/10 text-purple-700 dark:text-purple-300 border border-purple-500/30 hover:bg-purple-500/20 transition-all flex items-center gap-1.5 font-bold cursor-pointer"
                               >
                                 <span>⚡</span> Re-analyze with AI
                               </button>
@@ -1215,38 +1272,38 @@ export function DeploymentMonitor() {
 
             {/* TAB 2: HEALTH & METRICS */}
             {analysis && !analyzing && aiTab === 'metrics' && (
-              <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-white/10">
+              <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1 scrollbar-thin scrollbar-thumb-border">
                 {/* Health gauge */}
-                <div className="rounded-xl border border-white/10 bg-white/5 p-4 flex flex-col items-center gap-3">
+                <div className="rounded-xl border border-border bg-card p-4 flex flex-col items-center gap-3 shadow-xs">
                   <HealthGauge score={analysis.health_score} label={analysis.health_label} />
-                  <p className="text-xs text-center text-muted-foreground leading-relaxed">{analysis.summary}</p>
-                  <div className="w-full flex justify-around text-center pt-2 border-t border-white/10">
+                  <p className="text-xs text-center text-slate-700 dark:text-muted-foreground leading-relaxed font-medium">{analysis.summary}</p>
+                  <div className="w-full flex justify-around text-center pt-2 border-t border-border">
                     <div>
-                      <p className="text-lg font-bold text-[#e06c75]">{analysis.error_count}</p>
-                      <p className="text-[10px] text-muted-foreground">Errors</p>
+                      <p className="text-lg font-bold text-red-600 dark:text-[#e06c75]">{analysis.error_count}</p>
+                      <p className="text-[10px] text-muted-foreground font-medium">Errors</p>
                     </div>
                     <div>
-                      <p className="text-lg font-bold text-[#e5c07b]">{analysis.warning_count}</p>
-                      <p className="text-[10px] text-muted-foreground">Warnings</p>
+                      <p className="text-lg font-bold text-amber-600 dark:text-[#e5c07b]">{analysis.warning_count}</p>
+                      <p className="text-[10px] text-muted-foreground font-medium">Warnings</p>
                     </div>
                     <div>
-                      {analysis.deployment_success === true && <CheckCircle2 className="size-6 text-[#98c379] mx-auto" />}
-                      {analysis.deployment_success === false && <XCircle className="size-6 text-[#e06c75] mx-auto" />}
+                      {analysis.deployment_success === true && <CheckCircle2 className="size-6 text-emerald-600 dark:text-[#98c379] mx-auto" />}
+                      {analysis.deployment_success === false && <XCircle className="size-6 text-red-600 dark:text-[#e06c75] mx-auto" />}
                       {analysis.deployment_success === null && <Activity className="size-6 text-muted-foreground mx-auto opacity-50" />}
-                      <p className="text-[10px] text-muted-foreground">Deploy</p>
+                      <p className="text-[10px] text-muted-foreground font-medium">Deploy</p>
                     </div>
                   </div>
                 </div>
 
                 {/* Patterns */}
                 {analysis.patterns && analysis.patterns.length > 0 && (
-                  <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-2">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
-                      <BarChart3 className="size-3.5 text-[#61afef]" /> Operational Patterns
+                  <div className="rounded-xl border border-border bg-card p-4 space-y-2 shadow-xs">
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-800 dark:text-muted-foreground flex items-center gap-1.5">
+                      <BarChart3 className="size-3.5 text-blue-600 dark:text-[#61afef]" /> Operational Patterns
                     </p>
                     {analysis.patterns.map((p, i) => (
-                      <div key={i} className="flex items-start gap-2 text-[11px] text-muted-foreground">
-                        <span className="text-[#61afef] mt-0.5">•</span> {p}
+                      <div key={i} className="flex items-start gap-2 text-[11px] text-slate-700 dark:text-slate-300 font-medium">
+                        <span className="text-blue-600 dark:text-[#61afef] mt-0.5 font-bold">•</span> {p}
                       </div>
                     ))}
                   </div>
@@ -1254,13 +1311,13 @@ export function DeploymentMonitor() {
 
                 {/* Recommendations */}
                 {analysis.recommended_actions && analysis.recommended_actions.length > 0 && (
-                  <div className="rounded-xl border border-white/10 bg-white/5 p-4 space-y-2">
-                    <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
-                      <Lightbulb className="size-3.5 text-[#e5c07b]" /> Strategic Recommendations
+                  <div className="rounded-xl border border-border bg-card p-4 space-y-2 shadow-xs">
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-800 dark:text-muted-foreground flex items-center gap-1.5">
+                      <Lightbulb className="size-3.5 text-amber-600 dark:text-[#e5c07b]" /> Strategic Recommendations
                     </p>
                     {analysis.recommended_actions.map((action, i) => (
-                      <div key={i} className="flex items-start gap-2 text-[11px] text-muted-foreground">
-                        <span className="flex-shrink-0 size-4 rounded-full bg-[#e5c07b]/20 text-[#e5c07b] flex items-center justify-center text-[9px] font-bold mt-0.5">
+                      <div key={i} className="flex items-start gap-2 text-[11px] text-slate-700 dark:text-slate-300 font-medium">
+                        <span className="flex-shrink-0 size-4 rounded-full bg-amber-500/20 text-amber-800 dark:text-[#e5c07b] border border-amber-500/30 flex items-center justify-center text-[9px] font-bold mt-0.5">
                           {i + 1}
                         </span>
                         {action}

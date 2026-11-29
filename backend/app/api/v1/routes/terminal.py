@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisco
 from pydantic import BaseModel
 
 from app.core.dependencies import get_current_user_optional
-from app.models.user import User
+from app.models.mongo_user import UserDocument
 from app.terminal.websocket_manager import ws_manager
 from app.terminal.local_terminal import local_terminal_manager, ALLOWED_COMMANDS
 from app.terminal.docker_terminal import docker_terminal_manager
@@ -38,13 +38,13 @@ class AnalyzeErrorRequest(BaseModel):
 # ── REST Endpoints ─────────────────────────────────────────────────────────────
 
 @router.get("/allowed-commands", response_model=List[str])
-async def list_allowed_commands(current_user: User = Depends(get_current_user_optional)):
+async def list_allowed_commands(current_user: Optional[UserDocument] = Depends(get_current_user_optional)):
     """Return list of commands allowed for local terminal sessions."""
     return ALLOWED_COMMANDS
 
 
 @router.get("/docker-containers", response_model=List[Dict[str, Any]])
-async def list_docker_containers(current_user: User = Depends(get_current_user_optional)):
+async def list_docker_containers(current_user: Optional[UserDocument] = Depends(get_current_user_optional)):
     """List all Docker containers available for log monitoring."""
     return docker_terminal_manager.list_containers()
 
@@ -52,17 +52,18 @@ async def list_docker_containers(current_user: User = Depends(get_current_user_o
 @router.post("/local", response_model=Dict[str, str], status_code=status.HTTP_201_CREATED)
 async def connect_local_terminal(
     payload: LocalConnectRequest,
-    current_user: User = Depends(get_current_user_optional),
+    current_user: Optional[UserDocument] = Depends(get_current_user_optional),
 ):
     """
     Create a new local process terminal session.
     Returns session_id for WebSocket connection.
     """
     try:
+        user_id = str(current_user.id) if current_user and current_user.id else "anonymous"
         session = local_terminal_manager.create_session(
             command=payload.command,
             working_dir=payload.working_dir,
-            user_id=current_user.id if current_user else 1,
+            user_id=user_id,
         )
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc))
@@ -78,15 +79,16 @@ async def connect_local_terminal(
 @router.post("/docker", response_model=Dict[str, str], status_code=status.HTTP_201_CREATED)
 async def connect_docker_terminal(
     payload: DockerConnectRequest,
-    current_user: User = Depends(get_current_user_optional),
+    current_user: Optional[UserDocument] = Depends(get_current_user_optional),
 ):
     """
     Create a new Docker container log monitoring session.
     Returns session_id for WebSocket connection.
     """
+    user_id = str(current_user.id) if current_user and current_user.id else "anonymous"
     session = docker_terminal_manager.create_session(
         container_id=payload.container_id,
-        user_id=current_user.id if current_user else 1,
+        user_id=user_id,
     )
     asyncio.create_task(docker_terminal_manager.start_session(session.session_id))
     logger.info(f"[Terminal] Docker session created: {session.session_id} | container: {payload.container_id}")
@@ -96,14 +98,14 @@ async def connect_docker_terminal(
 @router.delete("/local/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def stop_local_terminal(
     session_id: str,
-    current_user: User = Depends(get_current_user_optional),
+    current_user: Optional[UserDocument] = Depends(get_current_user_optional),
 ):
     """Terminate a running local terminal session."""
     session = local_terminal_manager.get_session(session_id)
     if not session:
         raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
-    user_id = current_user.id if current_user else 1
-    if session.user_id != user_id and user_id != 1:
+    user_id = str(current_user.id) if current_user and current_user.id else "anonymous"
+    if session.user_id != user_id and user_id != "anonymous":
         raise HTTPException(status_code=403, detail="Not authorized")
     await local_terminal_manager.stop_session(session_id)
     return None

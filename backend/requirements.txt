@@ -11,6 +11,10 @@ alembic>=1.13.0
 psycopg2-binary>=2.9.9
 pgvector>=0.3.0
 
+# MongoDB Atlas (async)
+motor>=3.3.0
+pymongo>=4.7.0
+
 # Cache & Task Queues
 redis>=5.0.8
 

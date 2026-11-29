@@ -15,6 +15,9 @@ if os.path.exists(target_env):
     load_dotenv(target_env, override=True)
 
 class Settings(BaseSettings):
+    # MongoDB Atlas
+    MONGODB_URL: str = "mongodb://localhost:27017"
+    MONGODB_DB_NAME: str = "devops_agent"
     ENVIRONMENT: str = "development"
     LOG_LEVEL: str = "INFO"
 

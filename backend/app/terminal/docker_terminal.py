@@ -27,11 +27,11 @@ logger = logging.getLogger(__name__)
 class DockerSession:
     """Represents an active streaming session for a single Docker container."""
 
-    def __init__(self, session_id: str, container_id: str, container_name: str, user_id: int):
+    def __init__(self, session_id: str, container_id: str, container_name: str, user_id: Any = "1"):
         self.session_id     = session_id
         self.container_id   = container_id
         self.container_name = container_name
-        self.user_id        = user_id
+        self.user_id        = str(user_id)
         self.status         = "CONNECTING"
         self.created_at     = datetime.now(timezone.utc).isoformat()
         self._detector      = ErrorDetector(session_id, self._on_error)
@@ -231,66 +231,91 @@ class DockerDiscoveryService:
         self._container_cache: Dict[str, Dict[str, Any]] = {}
         self._image_cache: Dict[str, Dict[str, Any]] = {}
         self._events_task: Optional[asyncio.Task] = None
-        self._last_sync: float = 0.0
+        self._last_container_sync: float = 0.0
+        self._last_image_sync: float = 0.0
 
-    def sync_all(self) -> None:
-        """Synchronously refresh container and image caches from Docker daemon."""
+    def sync_containers(self) -> None:
+        """Synchronously refresh container cache from Docker daemon (~200ms)."""
         if not docker_wrapper.is_available():
             self._container_cache.clear()
+            return
+
+        try:
+            client = docker_wrapper.get_client()
+            containers = client.containers.list(all=True)
+            new_container_cache = {}
+            for c in containers:
+                try:
+                    ports = ", ".join(str(p) for p in (c.ports or {}).keys()) or "N/A"
+                    # Pure in-memory extraction — never touch c.image which does synchronous HTTP requests
+                    img_tag = (
+                        c.attrs.get("Config", {}).get("Image")
+                        or (c.attrs.get("Image", "")[:19])
+                        or "unknown"
+                    )
+
+                    new_container_cache[c.short_id] = {
+                        "id": c.short_id,
+                        "name": c.name,
+                        "status": c.status,
+                        "image": img_tag,
+                        "ports": ports,
+                        "exit_code": c.attrs.get("State", {}).get("ExitCode", 0),
+                        "created": c.attrs.get("Created", ""),
+                    }
+                except Exception as c_err:
+                    logger.warning(f"[DockerDiscovery] Error parsing container {getattr(c, 'name', 'unknown')}: {c_err}")
+            self._container_cache = new_container_cache
+            self._last_container_sync = time.time()
+            logger.info(f"[DockerDiscovery] Cached {len(self._container_cache)} containers")
+        except Exception as exc:
+            logger.warning(f"[DockerDiscovery] Container sync error: {exc}")
+
+    def sync_images(self) -> None:
+        """Synchronously refresh image cache from Docker daemon."""
+        if not docker_wrapper.is_available():
             self._image_cache.clear()
             return
 
         try:
             client = docker_wrapper.get_client()
-
-            # 1. Containers
-            containers = client.containers.list(all=True)
-            new_container_cache = {}
-            for c in containers:
-                ports = ", ".join(str(p) for p in (c.ports or {}).keys()) or "N/A"
-                img_tag = c.image.tags[0] if c.image.tags else c.image.short_id
-                new_container_cache[c.short_id] = {
-                    "id": c.short_id,
-                    "name": c.name,
-                    "status": c.status,
-                    "image": img_tag,
-                    "ports": ports,
-                    "exit_code": c.attrs.get("State", {}).get("ExitCode", 0),
-                    "created": c.attrs.get("Created", ""),
-                }
-            self._container_cache = new_container_cache
-
-            # 2. Images
             images = client.images.list()
             new_image_cache = {}
             for img in images:
-                tags = img.tags or [f"<none>:{img.short_id}"]
-                for tag in tags:
-                    repo, _, tag_name = tag.rpartition(":")
-                    if not repo:
-                        repo = tag
-                        tag_name = "latest"
-                    # Count containers using this image
-                    usage_count = sum(
-                        1 for c in self._container_cache.values()
-                        if c.get("image") in [tag, img.short_id, img.id]
-                    )
-                    size_bytes = img.attrs.get("Size", 0)
-                    new_image_cache[img.short_id] = {
-                        "id": img.short_id,
-                        "full_id": img.id,
-                        "repository": repo,
-                        "tag": tag_name,
-                        "size": size_bytes,
-                        "size_mb": round(size_bytes / (1024 * 1024), 1),
-                        "created": img.attrs.get("Created", ""),
-                        "containers_using": usage_count,
-                    }
+                try:
+                    tags = img.tags or [f"<none>:{img.short_id}"]
+                    for tag in tags:
+                        repo, _, tag_name = tag.rpartition(":")
+                        if not repo:
+                            repo = tag
+                            tag_name = "latest"
+                        # Count containers using this image
+                        usage_count = sum(
+                            1 for c in self._container_cache.values()
+                            if c.get("image") in [tag, img.short_id, getattr(img, "id", "")]
+                        )
+                        size_bytes = img.attrs.get("Size", 0)
+                        new_image_cache[img.short_id] = {
+                            "id": img.short_id,
+                            "full_id": img.id,
+                            "repository": repo,
+                            "tag": tag_name,
+                            "size": size_bytes,
+                            "size_mb": round(size_bytes / (1024 * 1024), 1),
+                            "created": img.attrs.get("Created", ""),
+                            "containers_using": usage_count,
+                        }
+                except Exception as img_err:
+                    logger.warning(f"[DockerDiscovery] Error parsing image {getattr(img, 'id', 'unknown')}: {img_err}")
             self._image_cache = new_image_cache
-            self._last_sync = time.time()
-            logger.info(f"[DockerDiscovery] Cached {len(self._container_cache)} containers, {len(self._image_cache)} images")
+            self._last_image_sync = time.time()
+            logger.info(f"[DockerDiscovery] Cached {len(self._image_cache)} images")
         except Exception as exc:
-            logger.warning(f"[DockerDiscovery] Sync error: {exc}")
+            logger.warning(f"[DockerDiscovery] Image sync error: {exc}")
+
+    def sync_all(self) -> None:
+        self.sync_containers()
+        self.sync_images()
 
     async def start_events_listener(self) -> None:
         """Asynchronously listen to Docker events and update caches in real time."""
@@ -312,7 +337,7 @@ class DockerDiscoveryService:
 
                         if evt_type == "container":
                             if action in ("start", "unpause"):
-                                self.sync_all()
+                                self.sync_containers()
                             elif action in ("stop", "die", "pause"):
                                 if actor_id in self._container_cache:
                                     self._container_cache[actor_id]["status"] = "exited"
@@ -320,7 +345,7 @@ class DockerDiscoveryService:
                                 self._container_cache.pop(actor_id, None)
                         elif evt_type == "image":
                             if action in ("pull", "tag", "untag", "delete"):
-                                self.sync_all()
+                                self.sync_images()
                 except Exception as exc:
                     logger.debug(f"[DockerDiscovery] Events listener reconnecting: {exc}")
                     time.sleep(3)
@@ -339,12 +364,12 @@ class DockerTerminalManager:
     def __init__(self) -> None:
         self._sessions: Dict[str, DockerSession] = {}
         self.discovery = DockerDiscoveryService()
-        self.discovery.sync_all()
+        self.discovery.sync_containers()
 
-    def list_containers(self) -> List[Dict[str, Any]]:
+    def list_containers(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
         """Instantaneous retrieval from memory cache (< 1ms)."""
-        if not self.discovery._container_cache and (time.time() - self.discovery._last_sync > 10):
-            self.discovery.sync_all()
+        if force_refresh or not self.discovery._container_cache or (time.time() - self.discovery._last_container_sync > 15):
+            self.discovery.sync_containers()
         return list(self.discovery._container_cache.values())
 
     def get_container_detail(self, container_id: str) -> Optional[Dict[str, Any]]:
@@ -367,8 +392,10 @@ class DockerTerminalManager:
                 pass
         return self.discovery._container_cache.get(container_id)
 
-    def list_images(self) -> List[Dict[str, Any]]:
+    def list_images(self, force_refresh: bool = False) -> List[Dict[str, Any]]:
         """Instantaneous retrieval of cached images."""
+        if force_refresh or not self.discovery._image_cache or (time.time() - self.discovery._last_image_sync > 30):
+            self.discovery.sync_images()
         return list(self.discovery._image_cache.values())
 
     def inspect_image(self, image_id: str) -> Optional[Dict[str, Any]]:
@@ -391,7 +418,7 @@ class DockerTerminalManager:
                 logger.warning(f"[DockerTerminal] Inspect image {image_id} failed: {exc}")
         return self.discovery._image_cache.get(image_id)
 
-    def create_session(self, container_id: str, user_id: int, container_name: str = "") -> DockerSession:
+    def create_session(self, container_id: str, user_id: Any = "1", container_name: str = "") -> DockerSession:
         session_id = "docker_" + str(uuid.uuid4())[:8]
         session = DockerSession(session_id, container_id, container_name or container_id, user_id)
         self._sessions[session_id] = session
@@ -399,7 +426,7 @@ class DockerTerminalManager:
 
     def find_session_by_container(self, container_id: str) -> Optional[DockerSession]:
         for s in self._sessions.values():
-            if s.container_id == container_id and s.status == "STREAMING":
+            if s.container_id == container_id and s.status in ("STREAMING", "CONNECTING"):
                 return s
         return None
 

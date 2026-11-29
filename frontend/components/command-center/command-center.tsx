@@ -1,6 +1,8 @@
 'use client'
 
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react'
+import { useRouter } from 'next/navigation'
+
 import {
   Activity, AlertTriangle, ArrowRight, Boxes, Check, ChevronDown, Container, ExternalLink,
   GitBranch, KeyRound, LayoutDashboard, LoaderCircle, Menu, Moon, Play,
@@ -27,8 +29,11 @@ import {
   fetchAllowedCommands, fetchDockerContainers, startLocalTerminal, startDockerTerminal,
   stopLocalTerminal, stopDockerTerminal
 } from '@/lib/api'
+import { clearAuthSession } from '@/lib/auth-session'
 import { TerminalConsole } from '@/components/terminal/TerminalConsole'
 import { AIErrorSummaryPanel } from '@/components/terminal/AIErrorSummaryPanel'
+import { AskAIButton } from '@/components/ai/AskAIButton'
+import { AskAIPanel } from '@/components/ai/AskAIPanel'
 import type { AIErrorSummary } from '@/lib/websocket'
 import dynamic from 'next/dynamic'
 
@@ -57,10 +62,28 @@ function SectionTitle({ eyebrow, title, action }: { eyebrow: string; title: stri
 }
 
 
+function isJwtValid(token: string | null): boolean {
+  if (!token) return false
+  try {
+    const parts = token.split('.')
+    if (parts.length !== 3) return false
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')))
+    if (payload.exp && Date.now() >= payload.exp * 1000) {
+      return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 export function CommandCenter() {
+  const router = useRouter()
+  const [authChecking, setAuthChecking] = useState(true)
   const [active, setActive] = useState<NavKey>('overview')
   const [theme, setTheme] = useState<'light' | 'dark'>('light')
   const [mobileNav, setMobileNav] = useState(false)
+  const [askAiOpen, setAskAiOpen] = useState(false)
   const [query, setQuery] = useState('')
 
   // Synchronize and persist theme to localStorage and document root
@@ -118,6 +141,41 @@ export function CommandCenter() {
   const [terminalError, setTerminalError] = useState('')
   const [aiErrorSummaries, setAiErrorSummaries] = useState<AIErrorSummary[]>([])
 
+  // Search & Command Palette State
+  const [isSearchOpen, setIsSearchOpen] = useState(false)
+  const [selectedSearchIndex, setSelectedSearchIndex] = useState(0)
+  const [githubRepos, setGithubRepos] = useState<any[]>([])
+  const [deploymentProjects, setDeploymentProjects] = useState<any[]>([])
+  const searchInputRef = useRef<HTMLInputElement>(null)
+  const searchContainerRef = useRef<HTMLDivElement>(null)
+
+  // ⌘ K / Ctrl + K and Escape handler
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setIsSearchOpen(true)
+        setTimeout(() => searchInputRef.current?.focus(), 50)
+      } else if (e.key === 'Escape') {
+        setIsSearchOpen(false)
+        searchInputRef.current?.blur()
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [])
+
+  // Close search dropdown on click outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
+        setIsSearchOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
+
   useEffect(() => {
     fetchAllowedCommands().then(setAllowedCommands)
     fetchDockerContainers().then(containers => {
@@ -126,7 +184,200 @@ export function CommandCenter() {
         setSelectedContainer(containers[0].id)
       }
     })
+    fetchGitHubRepos().then(repos => setGithubRepos(Array.isArray(repos) ? repos : [])).catch(() => {})
+    fetchDeploymentProjects().then(res => setDeploymentProjects(res?.projects || [])).catch(() => {})
   }, [active])
+
+  // Filtered search results across Commands, Containers, Repositories, Deployments, Pages, Actions
+  const searchResults = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    const results: Array<{
+      id: string
+      category: 'Pages' | 'Commands' | 'Containers' | 'Repositories' | 'Deployments' | 'Actions'
+      title: string
+      subtitle?: string
+      badge?: string
+      badgeColor?: string
+      icon: any
+      onSelect: () => void
+    }> = []
+
+    // 1. Pages (NavItems)
+    const matchingPages = navItems.filter(
+      (n) => !q || n.label.toLowerCase().includes(q) || n.key.toLowerCase().includes(q)
+    )
+    matchingPages.forEach((n) => {
+      results.push({
+        id: `page-${n.key}`,
+        category: 'Pages',
+        title: n.label,
+        subtitle: `Jump to ${n.label} view`,
+        badge: 'Page',
+        badgeColor: 'bg-primary/10 text-primary border-primary/20',
+        icon: n.icon,
+        onSelect: () => {
+          go(n.key)
+          setIsSearchOpen(false)
+          setQuery('')
+        },
+      })
+    })
+
+    // 2. Terminal Commands
+    const matchingCmds = allowedCommands.filter((cmd) => !q || cmd.toLowerCase().includes(q))
+    matchingCmds.slice(0, 5).forEach((cmd) => {
+      results.push({
+        id: `cmd-${cmd}`,
+        category: 'Commands',
+        title: cmd,
+        subtitle: 'Load & run in Terminal Hub',
+        badge: 'Command',
+        badgeColor: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/20',
+        icon: Terminal,
+        onSelect: () => {
+          setLocalCommand(cmd)
+          go('terminal')
+          setIsSearchOpen(false)
+          setQuery('')
+        },
+      })
+    })
+
+    // 3. Docker Containers
+    const matchingContainers = dockerContainers.filter(
+      (c) =>
+        !q ||
+        (c.name || '').toLowerCase().includes(q) ||
+        (c.image || '').toLowerCase().includes(q) ||
+        (c.id || '').toLowerCase().includes(q)
+    )
+    matchingContainers.slice(0, 5).forEach((c) => {
+      const isRunning = c.status === 'running'
+      results.push({
+        id: `container-${c.id}`,
+        category: 'Containers',
+        title: c.name || c.id?.slice(0, 12),
+        subtitle: `Image: ${c.image || 'unknown'} • Status: ${c.status || 'unknown'}`,
+        badge: isRunning ? 'RUNNING' : 'STOPPED',
+        badgeColor: isRunning
+          ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/20'
+          : 'bg-muted text-muted-foreground border-border',
+        icon: Container,
+        onSelect: () => {
+          setSelectedContainer(c.id)
+          go('docker')
+          setIsSearchOpen(false)
+          setQuery('')
+        },
+      })
+    })
+
+    // 4. GitHub Repositories
+    const matchingRepos = githubRepos.filter(
+      (r) =>
+        !q ||
+        (r.name || '').toLowerCase().includes(q) ||
+        (r.full_name || '').toLowerCase().includes(q) ||
+        (r.owner?.login || '').toLowerCase().includes(q) ||
+        (r.description || '').toLowerCase().includes(q)
+    )
+    matchingRepos.slice(0, 5).forEach((r) => {
+      results.push({
+        id: `repo-${r.id || r.name}`,
+        category: 'Repositories',
+        title: r.full_name || r.name,
+        subtitle: r.description || `Branch: ${r.default_branch || 'main'}`,
+        badge: r.private ? 'Private' : 'Public',
+        badgeColor: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/20',
+        icon: GitBranch,
+        onSelect: () => {
+          go('github-monitor')
+          setIsSearchOpen(false)
+          setQuery('')
+        },
+      })
+    })
+
+    // 5. Deployment Projects
+    const matchingDeploys = deploymentProjects.filter(
+      (d) =>
+        !q ||
+        (d.name || '').toLowerCase().includes(q) ||
+        (d.framework || '').toLowerCase().includes(q)
+    )
+    matchingDeploys.slice(0, 4).forEach((d) => {
+      results.push({
+        id: `deploy-${d.id || d.name}`,
+        category: 'Deployments',
+        title: d.name,
+        subtitle: d.url ? `URL: ${d.url}` : `Framework: ${d.framework || 'unknown'}`,
+        badge: d.status || 'Live',
+        badgeColor: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/20',
+        icon: Rocket,
+        onSelect: () => {
+          go('deployment-monitor')
+          setIsSearchOpen(false)
+          setQuery('')
+        },
+      })
+    })
+
+    // 6. Quick Actions
+    const actions = [
+      {
+        id: 'action-theme',
+        category: 'Actions' as const,
+        title: `Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Mode`,
+        subtitle: 'Toggle dashboard visual appearance',
+        badge: 'Theme',
+        badgeColor: 'bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/20',
+        icon: theme === 'dark' ? Sun : Moon,
+        onSelect: () => {
+          setTheme(theme === 'dark' ? 'light' : 'dark')
+          setIsSearchOpen(false)
+          setQuery('')
+        },
+      },
+      {
+        id: 'action-pat',
+        category: 'Actions' as const,
+        title: 'Connect GitHub Access Token (PAT)',
+        subtitle: 'Link personal access token for repository intelligence',
+        badge: 'Auth',
+        badgeColor: 'bg-primary/10 text-primary border-primary/20',
+        icon: KeyRound,
+        onSelect: () => {
+          setShowGitHubModal(true)
+          setIsSearchOpen(false)
+          setQuery('')
+        },
+      },
+    ]
+
+    actions
+      .filter((a) => !q || a.title.toLowerCase().includes(q) || a.subtitle.toLowerCase().includes(q))
+      .forEach((a) => results.push(a))
+
+    return results
+  }, [query, navItems, allowedCommands, dockerContainers, githubRepos, deploymentProjects, theme])
+
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setSelectedSearchIndex((prev) => (searchResults.length > 0 ? (prev + 1) % searchResults.length : 0))
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setSelectedSearchIndex((prev) => (searchResults.length > 0 ? (prev - 1 + searchResults.length) % searchResults.length : 0))
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      if (searchResults.length > 0 && selectedSearchIndex >= 0 && selectedSearchIndex < searchResults.length) {
+        searchResults[selectedSearchIndex].onSelect()
+      }
+    } else if (e.key === 'Escape') {
+      setIsSearchOpen(false)
+      searchInputRef.current?.blur()
+    }
+  }
 
   const handleStartLocalTerminal = useCallback(async () => {
     setTerminalError('')
@@ -185,22 +436,55 @@ export function CommandCenter() {
   useEffect(() => {
     const checkUserAuth = async () => {
       const storedToken = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
-      if (storedToken) {
+      if (!storedToken || !isJwtValid(storedToken)) {
+        // No valid JWT session — clear tokens & cookie, immediately redirect to login
+        clearAuthSession()
+        window.location.replace('/login')
+        return
+      }
+
+      try {
         const u = await fetchCurrentUser(storedToken)
         if (u) {
           setCurrentUser(u)
-          return
+          setAuthChecking(false)
+        } else {
+          // Token rejected by server
+          clearAuthSession()
+          window.location.replace('/login')
         }
+      } catch {
+        clearAuthSession()
+        window.location.replace('/login')
       }
-      setCurrentUser({
-        id: 1,
-        email: 'engineer@devops-agent.local',
-        full_name: 'Shivraj Ambhore',
-        role: 'ENGINEER',
-        has_github_token: true
-      })
     }
     checkUserAuth()
+
+    // BFCache & History Guard:
+    // If user clicks browser Back button after logout, prevent restoring cached dashboard
+    const handlePageShow = () => {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+      if (!token || !isJwtValid(token)) {
+        clearAuthSession()
+        window.location.replace('/login')
+      }
+    }
+
+    const handlePopState = () => {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+      if (!token || !isJwtValid(token)) {
+        clearAuthSession()
+        window.location.replace('/login')
+      }
+    }
+
+    window.addEventListener('pageshow', handlePageShow)
+    window.addEventListener('popstate', handlePopState)
+
+    return () => {
+      window.removeEventListener('pageshow', handlePageShow)
+      window.removeEventListener('popstate', handlePopState)
+    }
   }, [])
 
   const handleSignInSubmit = async (e: React.FormEvent) => {
@@ -212,9 +496,11 @@ export function CommandCenter() {
       const res = await loginUser({ email: authEmail, password: authPassword })
       if (res.access_token) {
         localStorage.setItem('auth_token', res.access_token)
+        document.cookie = `auth_token=${res.access_token}; path=/; max-age=604800; SameSite=Lax`
         const u = await fetchCurrentUser(res.access_token)
         const loggedUser = u || { email: authEmail, full_name: authEmail.split('@')[0].toUpperCase(), role: 'ENGINEER', has_github_token: false }
         setCurrentUser(loggedUser)
+        setAuthChecking(false)
         setShowAuthModal(false)
         if (!loggedUser.has_github_token) {
           setShowGitHubModal(true)
@@ -237,9 +523,11 @@ export function CommandCenter() {
       const res = await loginUser({ email: authEmail, password: authPassword })
       if (res.access_token) {
         localStorage.setItem('auth_token', res.access_token)
+        document.cookie = `auth_token=${res.access_token}; path=/; max-age=604800; SameSite=Lax`
         const u = await fetchCurrentUser(res.access_token)
         const loggedUser = u || { email: authEmail, full_name: authFullName, role: authRole, has_github_token: false }
         setCurrentUser(loggedUser)
+        setAuthChecking(false)
         setShowAuthModal(false)
         setShowGitHubModal(true)
       }
@@ -325,12 +613,23 @@ export function CommandCenter() {
   }
 
   const handleLogout = () => {
-    localStorage.removeItem('auth_token')
+    clearAuthSession()
     setCurrentUser(null)
-    setShowAuthModal(true)
+    window.location.replace('/login')
   }
 
   const go = (key: NavKey) => { setActive(key); setMobileNav(false) }
+
+  if (authChecking && !currentUser) {
+    return (
+      <div className={theme === 'dark' ? 'dark' : ''}>
+        <div className="min-h-screen bg-background text-foreground flex flex-col items-center justify-center gap-3">
+          <LoaderCircle className="size-8 animate-spin text-primary" />
+          <p className="font-mono text-xs text-muted-foreground uppercase tracking-widest">Verifying session...</p>
+        </div>
+      </div>
+    )
+  }
 
   return (
     <div className={theme === 'dark' ? 'dark' : ''}>
@@ -353,7 +652,7 @@ export function CommandCenter() {
               </button>
             </div>
 
-            <div className="border-b border-sidebar-border p-3">
+            <div className="border-b border-sidebar-border p-3 space-y-2">
               <div className="flex w-full items-center justify-between rounded-lg border border-border bg-background/60 p-2.5 text-left">
                 <span className="flex items-center gap-2.5">
                   <span className="grid size-7 place-items-center rounded-md bg-primary/10 text-primary">
@@ -399,21 +698,6 @@ export function CommandCenter() {
             </nav>
 
             <div className="border-t border-sidebar-border p-3">
-              {currentUser?.has_github_token ? (
-                <div className="mb-2 flex items-center justify-between rounded-lg bg-emerald-500/10 px-3 py-1.5 text-[11px] text-emerald-600">
-                  <span className="flex items-center gap-1.5">
-                    <span className="size-1.5 rounded-full bg-emerald-500" />GitHub Connected
-                  </span>
-                  <button onClick={() => setShowGitHubModal(true)} className="text-[10px] underline hover:text-emerald-700">Manage</button>
-                </div>
-              ) : (
-                <div className="mb-2 flex items-center justify-between rounded-lg bg-muted/40 px-3 py-1.5 text-[11px] text-muted-foreground">
-                  <span className="flex items-center gap-1.5">
-                    <span className="size-1.5 rounded-full bg-muted-foreground/40" />GitHub (Optional)
-                  </span>
-                  <button onClick={() => setShowGitHubModal(true)} className="text-[10px] underline hover:text-foreground">Connect</button>
-                </div>
-              )}
               <div className="flex items-center justify-between rounded-lg p-2 bg-muted/30">
                 <span className="flex items-center gap-2 min-w-0">
                   <span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
@@ -424,8 +708,32 @@ export function CommandCenter() {
                     <span className="block truncate font-mono text-[9px] text-muted-foreground">{currentUser?.email || 'user@devops-agent.local'}</span>
                   </span>
                 </span>
-                {currentUser ? (
-                  <button onClick={handleLogout} title="Sign Out" className="p-1 text-muted-foreground hover:text-destructive"><X className="size-4" /></button>
+                {currentUser && currentUser.email !== 'engineer@devops-agent.local' ? (
+                  <button
+                    onClick={handleLogout}
+                    title="Sign Out — go to Landing"
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-red-500 hover:bg-red-50 hover:text-red-600 border border-red-200 hover:border-red-300 transition-all dark:hover:bg-red-950/40 dark:border-red-800"
+                  >
+                    <svg className="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                      <polyline points="16 17 21 12 16 7" />
+                      <line x1="21" y1="12" x2="9" y2="12" />
+                    </svg>
+                    Logout
+                  </button>
+                ) : currentUser ? (
+                  <button
+                    onClick={handleLogout}
+                    title="Sign Out"
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-red-500 hover:bg-red-50 hover:text-red-600 border border-red-200 hover:border-red-300 transition-all dark:hover:bg-red-950/40 dark:border-red-800"
+                  >
+                    <svg className="size-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+                      <polyline points="16 17 21 12 16 7" />
+                      <line x1="21" y1="12" x2="9" y2="12" />
+                    </svg>
+                    Logout
+                  </button>
                 ) : (
                   <Button size="xs" onClick={() => setShowAuthModal(true)}>Log In</Button>
                 )}
@@ -442,19 +750,125 @@ export function CommandCenter() {
                 <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMobileNav(true)} aria-label="Open navigation">
                   <Menu />
                 </Button>
-                <div className="hidden h-8 items-center gap-2 rounded-lg border border-border bg-muted/40 px-3 text-xs text-muted-foreground sm:flex">
-                  <Search className="size-3.5" />
-                  <input
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                    placeholder="Search commands, containers, commits..."
-                    className="w-56 bg-transparent outline-none placeholder:text-muted-foreground/60"
-                  />
-                  <kbd className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[9px]">⌘ K</kbd>
+                <div ref={searchContainerRef} className="relative hidden sm:block">
+                  <div
+                    className={`flex h-9 items-center gap-2 rounded-lg border px-3 text-xs transition-all ${
+                      isSearchOpen
+                        ? 'border-primary ring-2 ring-primary/20 bg-background shadow-md'
+                        : 'border-border bg-muted/40 text-muted-foreground hover:bg-muted/60'
+                    }`}
+                  >
+                    <Search className={`size-3.5 ${isSearchOpen ? 'text-primary' : 'text-muted-foreground'}`} />
+                    <input
+                      ref={searchInputRef}
+                      value={query}
+                      onFocus={() => {
+                        setIsSearchOpen(true)
+                        setSelectedSearchIndex(0)
+                      }}
+                      onChange={(e) => {
+                        setQuery(e.target.value)
+                        setIsSearchOpen(true)
+                        setSelectedSearchIndex(0)
+                      }}
+                      onKeyDown={handleSearchKeyDown}
+                      placeholder="Search commands, containers, commits..."
+                      className="w-64 bg-transparent outline-none text-foreground placeholder:text-muted-foreground/60 text-xs"
+                    />
+                    {query ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQuery('')
+                          setSelectedSearchIndex(0)
+                          searchInputRef.current?.focus()
+                        }}
+                        className="rounded p-0.5 text-muted-foreground hover:text-foreground"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    ) : (
+                      <kbd className="rounded border border-border bg-background px-1.5 py-0.5 font-mono text-[9px] text-muted-foreground">
+                        ⌘ K
+                      </kbd>
+                    )}
+                  </div>
+
+                  {/* Search Results Dropdown */}
+                  {isSearchOpen && (
+                    <div className="absolute left-0 top-11 z-50 w-96 max-h-[460px] overflow-hidden flex flex-col rounded-xl border border-border bg-card/95 shadow-2xl backdrop-blur-xl animate-in fade-in-0 zoom-in-95 duration-100">
+                      <div className="flex items-center justify-between px-3 py-2 border-b border-border bg-muted/30 text-[11px] text-muted-foreground">
+                        <span>{query ? `Results for "${query}"` : 'Quick Navigation & Suggestions'}</span>
+                        <span className="font-mono">{searchResults.length} found</span>
+                      </div>
+
+                      <div className="overflow-y-auto max-h-[360px] p-1.5 space-y-1">
+                        {searchResults.length === 0 ? (
+                          <div className="py-8 text-center text-xs text-muted-foreground">
+                            <Search className="size-6 mx-auto mb-2 opacity-30" />
+                            <p className="font-semibold text-foreground">No matches found</p>
+                            <p className="mt-1 text-[11px] text-muted-foreground/80">Try searching for &quot;npm&quot;, &quot;docker&quot;, &quot;deploy&quot;, or container name</p>
+                          </div>
+                        ) : (
+                          searchResults.map((item, idx) => {
+                            const isSelected = idx === selectedSearchIndex
+                            const ItemIcon = item.icon
+                            return (
+                              <button
+                                key={item.id}
+                                type="button"
+                                onClick={item.onSelect}
+                                onMouseEnter={() => setSelectedSearchIndex(idx)}
+                                className={`w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-lg text-left transition-all ${
+                                  isSelected
+                                    ? 'bg-primary/10 text-foreground ring-1 ring-primary/30'
+                                    : 'text-muted-foreground hover:bg-muted/50 hover:text-foreground'
+                                }`}
+                              >
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <span className={`grid size-7 shrink-0 place-items-center rounded-md ${isSelected ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground'}`}>
+                                    <ItemIcon className="size-3.5" />
+                                  </span>
+                                  <div className="min-w-0">
+                                    <p className={`text-xs font-medium truncate ${isSelected ? 'text-primary font-semibold' : 'text-foreground'}`}>
+                                      {item.title}
+                                    </p>
+                                    {item.subtitle && (
+                                      <p className="text-[10px] text-muted-foreground truncate">
+                                        {item.subtitle}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {item.badge && (
+                                    <span className={`text-[9px] font-mono font-semibold px-1.5 py-0.5 rounded border uppercase ${item.badgeColor || 'bg-muted border-border text-muted-foreground'}`}>
+                                      {item.badge}
+                                    </span>
+                                  )}
+                                  {isSelected && <ArrowRight className="size-3 text-primary" />}
+                                </div>
+                              </button>
+                            )
+                          })
+                        )}
+                      </div>
+
+                      <div className="px-3 py-1.5 border-t border-border bg-muted/40 flex items-center justify-between text-[10px] text-muted-foreground font-mono">
+                        <div className="flex items-center gap-2">
+                          <span><kbd className="px-1 py-0.5 rounded border bg-background text-[9px]">↑↓</kbd> navigate</span>
+                          <span><kbd className="px-1 py-0.5 rounded border bg-background text-[9px]">↵</kbd> select</span>
+                        </div>
+                        <span><kbd className="px-1 py-0.5 rounded border bg-background text-[9px]">esc</kbd> close</span>
+                      </div>
+                    </div>
+                  )}
                 </div>
                 <span className="truncate text-sm font-semibold sm:hidden">{navItems.find((n) => n.key === active)?.label || 'Settings'}</span>
               </div>
               <div className="flex items-center gap-2">
+                <AskAIButton onClick={() => setAskAiOpen((prev) => !prev)} isOpen={askAiOpen} />
                 <button
                   type="button"
                   aria-label="Toggle theme"
@@ -516,6 +930,14 @@ export function CommandCenter() {
             </div>
           </main>
         </div>
+
+        {/* Ask AI Right-Side Assistant Panel */}
+        <AskAIPanel
+          isOpen={askAiOpen}
+          onClose={() => setAskAiOpen(false)}
+          userId={currentUser?.id ?? null}
+          userName={currentUser?.full_name || currentUser?.email || null}
+        />
 
         {/* GitHub Personal Access Token Modal */}
         {showGitHubModal && (

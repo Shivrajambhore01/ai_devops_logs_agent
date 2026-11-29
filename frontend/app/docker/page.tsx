@@ -1,13 +1,31 @@
 'use client'
 import { useState, useEffect } from 'react'
+import { RefreshCw } from 'lucide-react'
 import { useDockerAutoConnect, ConnectedContainer } from '@/hooks/useDockerAutoConnect'
 import { useDockerErrorStore } from '@/store/dockerErrorStore'
 import { ContainerLogPanel } from '@/components/docker/ContainerLogPanel'
 import { ErrorIntelligencePanel } from '@/components/docker/ErrorIntelligencePanel'
 import { connectContainer, fetchImages, fetchImageDetail, DockerImage } from '@/lib/docker-api'
+import { isJwtValid, logoutAndRedirectToLogin } from '@/lib/auth-session'
 
 export default function DockerMonitorPage() {
-  const { containers, allContainers, isConnecting, error } = useDockerAutoConnect()
+  useEffect(() => {
+    const checkAuth = () => {
+      const token = typeof window !== 'undefined' ? localStorage.getItem('auth_token') : null
+      if (!token || !isJwtValid(token)) {
+        logoutAndRedirectToLogin()
+      }
+    }
+    checkAuth()
+    window.addEventListener('pageshow', checkAuth)
+    window.addEventListener('popstate', checkAuth)
+    return () => {
+      window.removeEventListener('pageshow', checkAuth)
+      window.removeEventListener('popstate', checkAuth)
+    }
+  }, [])
+
+  const { containers, allContainers, isConnecting, error, refresh } = useDockerAutoConnect()
   const { unseenCount } = useDockerErrorStore()
 
   // Navigation tab: 'containers' vs 'images'
@@ -91,26 +109,39 @@ export default function DockerMonitorPage() {
               </div>
 
               {/* View Switcher: Containers vs Images */}
-              <div className="flex items-center rounded-lg border border-border bg-muted/60 p-1">
+              <div className="flex items-center gap-2">
+                <div className="flex items-center rounded-lg border border-border bg-muted/60 p-1">
+                  <button
+                    onClick={() => setActiveTab('containers')}
+                    className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                      activeTab === 'containers'
+                        ? 'bg-card text-foreground border border-border shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    Containers ({allConnected.length})
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('images')}
+                    className={`px-3 py-1 rounded-md text-xs font-semibold transition-all cursor-pointer ${
+                      activeTab === 'images'
+                        ? 'bg-card text-foreground border border-border shadow-xs'
+                        : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    Images ({images.length > 0 ? images.length : '…'})
+                  </button>
+                </div>
+
                 <button
-                  onClick={() => setActiveTab('containers')}
-                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
-                    activeTab === 'containers'
-                      ? 'bg-card text-foreground border border-border shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
+                  type="button"
+                  onClick={() => refresh()}
+                  disabled={isConnecting}
+                  title="Rescan running Docker containers"
+                  className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-border bg-card hover:bg-muted text-muted-foreground hover:text-foreground transition-all cursor-pointer shadow-xs disabled:opacity-50"
                 >
-                  Containers ({allConnected.length})
-                </button>
-                <button
-                  onClick={() => setActiveTab('images')}
-                  className={`px-3 py-1 rounded-md text-xs font-semibold transition-all ${
-                    activeTab === 'images'
-                      ? 'bg-card text-foreground border border-border shadow-xs'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  Images ({images.length > 0 ? images.length : '…'})
+                  <RefreshCw className={`size-3.5 ${isConnecting ? 'animate-spin' : ''}`} />
+                  Refresh
                 </button>
               </div>
             </div>
@@ -159,7 +190,7 @@ export default function DockerMonitorPage() {
           ) : error && allConnected.length === 0 ? (
             <ErrorState error={error} />
           ) : allConnected.length === 0 ? (
-            <EmptyState allContainers={allContainers} onConnect={handleConnect} />
+            <EmptyState allContainers={allContainers} onConnect={handleConnect} onRefresh={refresh} refreshing={isConnecting} />
           ) : selected ? (
             <div className="space-y-4">
               <ContainerLogPanel key={selected.sessionId} container={selected} />
@@ -363,19 +394,37 @@ function ErrorState({ error }: { error: string }) {
 function EmptyState({
   allContainers,
   onConnect,
+  onRefresh,
+  refreshing,
 }: {
   allContainers: { id: string; name: string; status: string; image: string }[]
   onConnect: (id: string) => void
+  onRefresh?: () => void
+  refreshing?: boolean
 }) {
   const stopped = allContainers.filter((c) => c.status !== 'running')
 
   return (
     <div className="text-center py-12">
       <div className="text-5xl mb-4">📦</div>
-      <p className="text-foreground font-bold">No running containers</p>
-      <p className="text-muted-foreground text-sm mt-1 mb-6">
-        Start a container to begin streaming live logs.
+      <p className="text-foreground font-bold text-base">No running containers detected</p>
+      <p className="text-muted-foreground text-xs mt-1 mb-4">
+        Start a container in Docker Desktop or click below to re-scan.
       </p>
+
+      {onRefresh && (
+        <div className="mb-6 flex justify-center">
+          <button
+            type="button"
+            onClick={onRefresh}
+            disabled={refreshing}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-all shadow-xs cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            {refreshing ? 'Scanning Docker…' : 'Scan Running Containers'}
+          </button>
+        </div>
+      )}
 
       {stopped.length > 0 && (
         <div className="max-w-md mx-auto">

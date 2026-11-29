@@ -10,20 +10,20 @@ interface TerminalConsoleProps {
   height?: number
 }
 
-const LEVEL_COLORS: Record<string, string> = {
-  INFO:  "#98c379",
-  WARN:  "#e5c07b",
-  ERROR: "#e06c75",
-  AI:    "#c678dd",
-  DEBUG: "#56b6c2",
+const LEVEL_TEXT_CLASSES: Record<string, string> = {
+  INFO:  "text-emerald-700 dark:text-[#98c379]",
+  WARN:  "text-amber-700 dark:text-[#e5c07b]",
+  ERROR: "text-red-600 dark:text-[#e06c75]",
+  AI:    "text-purple-700 dark:text-[#c678dd]",
+  DEBUG: "text-cyan-700 dark:text-[#56b6c2]",
 }
 
 const LEVEL_BADGES: Record<string, string> = {
-  INFO:  "bg-green-900/30 text-green-400",
-  WARN:  "bg-yellow-900/30 text-yellow-400",
-  ERROR: "bg-red-900/30 text-red-400",
-  AI:    "bg-purple-900/30 text-purple-400",
-  DEBUG: "bg-cyan-900/30 text-cyan-400",
+  INFO:  "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-bold",
+  WARN:  "bg-amber-500/15 text-amber-700 dark:text-amber-400 font-bold",
+  ERROR: "bg-red-500/15 text-red-700 dark:text-red-400 font-bold",
+  AI:    "bg-purple-500/15 text-purple-700 dark:text-purple-400 font-bold",
+  DEBUG: "bg-cyan-500/15 text-cyan-700 dark:text-cyan-400 font-bold",
 }
 
 export function TerminalConsole({ sessionId, title, source, onAIError, height = 420 }: TerminalConsoleProps) {
@@ -126,11 +126,11 @@ export function TerminalConsole({ sessionId, title, source, onAIError, height = 
       <div
         ref={containerRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto overflow-x-hidden font-mono text-[12px] leading-6 bg-[#0a0f1d] p-3.5 space-y-px min-w-0"
+        className="flex-1 overflow-y-auto overflow-x-hidden font-mono text-[12px] leading-6 bg-slate-50/70 dark:bg-[#0a0f1d] p-3.5 space-y-px min-w-0"
         style={{ scrollbarWidth: "thin" }}
       >
         {filteredLines.length === 0 && (
-          <div className="text-muted-foreground text-center mt-8 text-xs">
+          <div className="text-muted-foreground text-center mt-8 text-xs font-mono">
             {wsStatus === "CONNECTING" || wsStatus === "CONNECTED"
               ? "Waiting for terminal output..."
               : "No output captured."}
@@ -165,19 +165,18 @@ export function TerminalConsole({ sessionId, title, source, onAIError, height = 
 }
 
 function TerminalLineRow({ line }: { line: TerminalLine }) {
-  const color = LEVEL_COLORS[line.level] || "#abb2bf"
+  const levelClass = LEVEL_TEXT_CLASSES[line.level] || "text-slate-800 dark:text-[#abb2bf]"
   const ts = new Date(line.timestamp).toLocaleTimeString("en-US", { hour12: false })
 
   return (
-    <div className="flex items-start gap-2 hover:bg-[#12122a] px-1 rounded-sm transition-colors group min-w-0">
-      <span className="text-[#3d3d52] shrink-0 select-none text-[10px] mt-px">{ts}</span>
+    <div className="flex items-start gap-2 hover:bg-slate-200/60 dark:hover:bg-[#12122a] px-1 rounded-sm transition-colors group min-w-0">
+      <span className="text-slate-400 dark:text-[#3d3d52] shrink-0 select-none text-[10px] mt-px font-mono">{ts}</span>
       <span
-        className="shrink-0 text-[10px] font-bold w-8 mt-px opacity-0 group-hover:opacity-100 transition-opacity"
-        style={{ color }}
+        className={`shrink-0 text-[10px] font-bold w-8 mt-px opacity-0 group-hover:opacity-100 transition-opacity font-mono ${levelClass}`}
       >
         {line.level.slice(0, 4)}
       </span>
-      <span className="break-all whitespace-pre-wrap flex-1 min-w-0 overflow-hidden leading-snug" style={{ color }}>
+      <span className={`break-all whitespace-pre-wrap flex-1 min-w-0 overflow-hidden leading-snug font-mono text-[12px] ${levelClass}`}>
         {line.message}
       </span>
     </div>
