@@ -80,7 +80,7 @@ class TerminalSession:
     ):
         self.session_id    = session_id
         self.command       = command
-        self.working_dir   = working_dir
+        self.working_dir   = working_dir.strip().strip('"').strip("'")
         self.user_id       = str(user_id)
         self.status        = "STARTING"
         self.process: Optional[subprocess.Popen] = None

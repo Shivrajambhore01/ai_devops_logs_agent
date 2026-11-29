@@ -4,6 +4,8 @@
  * All endpoints hit /api/v1/docker/*
  */
 
+import { getRuntimeApiBase } from '@/lib/local-agent'
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8090'
 export const WS_BASE  = process.env.NEXT_PUBLIC_WS_URL  || 'ws://127.0.0.1:8090'
 
@@ -16,7 +18,8 @@ function authHeaders(): HeadersInit {
 }
 
 async function dockerFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const url = `${API_BASE}/api/v1/docker${path}`
+  const base = getRuntimeApiBase()
+  const url = `${base}/api/v1/docker${path}`
   let res = await fetch(url, { ...init, headers: authHeaders() })
   if (!res.ok) {
     // Fallback localhost ↔ 127.0.0.1

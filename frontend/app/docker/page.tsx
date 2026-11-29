@@ -7,6 +7,7 @@ import { ContainerLogPanel } from '@/components/docker/ContainerLogPanel'
 import { ErrorIntelligencePanel } from '@/components/docker/ErrorIntelligencePanel'
 import { connectContainer, fetchImages, fetchImageDetail, DockerImage } from '@/lib/docker-api'
 import { isJwtValid, logoutAndRedirectToLogin } from '@/lib/auth-session'
+import { LocalAgentBanner } from '@/components/terminal/LocalAgentBanner'
 
 export default function DockerMonitorPage() {
   useEffect(() => {
@@ -178,7 +179,8 @@ export default function DockerMonitorPage() {
         </div>
 
         {/* Main content area */}
-        <div className="flex-1 overflow-y-auto p-6 bg-background/50">
+        <div className="flex-1 overflow-y-auto p-6 bg-background/50 space-y-4">
+          <LocalAgentBanner onModeChange={refresh} />
           {activeTab === 'images' ? (
             <ImagesView
               images={images}

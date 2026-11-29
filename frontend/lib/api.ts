@@ -1,7 +1,10 @@
+import { getRuntimeApiBase } from '@/lib/local-agent';
+
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:8090';
 
-async function safeFetch(endpoint: string, options: RequestInit = {}) {
-  const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`;
+async function safeFetch(endpoint: string, options: RequestInit = {}, baseOverride?: string) {
+  const base = baseOverride || API_BASE;
+  const url = endpoint.startsWith('http') ? endpoint : `${base}${endpoint}`;
   try {
     return await fetch(url, options);
   } catch (err) {
@@ -14,6 +17,10 @@ async function safeFetch(endpoint: string, options: RequestInit = {}) {
     }
     throw err;
   }
+}
+
+async function safeRuntimeFetch(endpoint: string, options: RequestInit = {}) {
+  return safeFetch(endpoint, options, getRuntimeApiBase());
 }
 
 function getAuthHeaders(token?: string) {
@@ -141,7 +148,7 @@ export async function disconnectGitHubToken() {
 
 export async function fetchAllowedCommands(): Promise<string[]> {
   try {
-    const res = await safeFetch('/api/v1/terminal/allowed-commands', { headers: getAuthHeaders() });
+    const res = await safeRuntimeFetch('/api/v1/terminal/allowed-commands', { headers: getAuthHeaders() });
     if (!res.ok) return [];
     return await res.json();
   } catch { return []; }
@@ -151,7 +158,7 @@ export async function fetchDockerContainers(): Promise<Array<{
   id: string; name: string; status: string; image: string; ports: string;
 }>> {
   try {
-    const res = await safeFetch('/api/v1/terminal/docker-containers', { headers: getAuthHeaders() });
+    const res = await safeRuntimeFetch('/api/v1/terminal/docker-containers', { headers: getAuthHeaders() });
     if (!res.ok) return [];
     return await res.json();
   } catch { return []; }
@@ -159,7 +166,7 @@ export async function fetchDockerContainers(): Promise<Array<{
 
 export async function startLocalTerminal(payload: { command: string; working_dir: string }): Promise<{ session_id: string; status: string } | null> {
   try {
-    const res = await safeFetch('/api/v1/terminal/local', {
+    const res = await safeRuntimeFetch('/api/v1/terminal/local', {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify(payload),
@@ -177,7 +184,7 @@ export async function startLocalTerminal(payload: { command: string; working_dir
 
 export async function startDockerTerminal(container_id: string): Promise<{ session_id: string; status: string } | null> {
   try {
-    const res = await safeFetch('/api/v1/terminal/docker', {
+    const res = await safeRuntimeFetch('/api/v1/terminal/docker', {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify({ container_id }),
@@ -192,7 +199,7 @@ export async function startDockerTerminal(container_id: string): Promise<{ sessi
 
 export async function stopLocalTerminal(sessionId: string): Promise<void> {
   try {
-    await safeFetch(`/api/v1/terminal/local/${sessionId}`, {
+    await safeRuntimeFetch(`/api/v1/terminal/local/${sessionId}`, {
       method: 'DELETE',
       headers: getAuthHeaders(),
     });
@@ -201,7 +208,7 @@ export async function stopLocalTerminal(sessionId: string): Promise<void> {
 
 export async function stopDockerTerminal(sessionId: string): Promise<void> {
   try {
-    await safeFetch(`/api/v1/terminal/docker/${sessionId}`, {
+    await safeRuntimeFetch(`/api/v1/terminal/docker/${sessionId}`, {
       method: 'DELETE',
       headers: getAuthHeaders(),
     });
@@ -210,7 +217,7 @@ export async function stopDockerTerminal(sessionId: string): Promise<void> {
 
 export async function analyzeErrorText(errorText: string, sessionId?: string) {
   try {
-    const res = await safeFetch('/api/v1/terminal/analyze-error', {
+    const res = await safeRuntimeFetch('/api/v1/terminal/analyze-error', {
       method: 'POST',
       headers: getAuthHeaders(),
       body: JSON.stringify({ error_text: errorText, session_id: sessionId || 'manual' }),

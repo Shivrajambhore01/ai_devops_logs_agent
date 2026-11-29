@@ -39,6 +39,8 @@ export interface TerminalSession {
 export type TerminalEventHandler = (line: TerminalLine) => void
 export type AIAnalysisHandler = (summary: AIErrorSummary) => void
 
+import { getRuntimeWsBase } from '@/lib/local-agent'
+
 const WS_BASE = process.env.NEXT_PUBLIC_WS_URL || 'ws://127.0.0.1:8090'
 
 export class TerminalWebSocketClient {
@@ -67,7 +69,8 @@ export class TerminalWebSocketClient {
 
   connect(): void {
     if (this.closed) return
-    const url = `${WS_BASE}/api/v1/terminal/ws/${this.sessionId}`
+    const wsBase = getRuntimeWsBase() || WS_BASE
+    const url = `${wsBase}/api/v1/terminal/ws/${this.sessionId}`
     this.ws = new WebSocket(url)
 
     this.ws.onopen = () => {

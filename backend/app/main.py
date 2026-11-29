@@ -77,7 +77,7 @@ async def create_docker_tables() -> None:
         import logging
         logging.getLogger(__name__).warning(f"[Startup] Could not start retention loop: {exc}")
 
-# Configure CORS for Next.js frontend
+# Configure CORS for Next.js frontend (including Vercel HTTPS -> localhost Private Network Access)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
@@ -85,6 +85,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def add_private_network_access_header(request, call_next):
+    response = await call_next(request)
+    response.headers["Access-Control-Allow-Private-Network"] = "true"
+    return response
 
 # Include v1 API routes
 app.include_router(api_v1_router)

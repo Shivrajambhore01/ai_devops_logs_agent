@@ -32,6 +32,7 @@ import {
 import { clearAuthSession } from '@/lib/auth-session'
 import { TerminalConsole } from '@/components/terminal/TerminalConsole'
 import { AIErrorSummaryPanel } from '@/components/terminal/AIErrorSummaryPanel'
+import { LocalAgentBanner } from '@/components/terminal/LocalAgentBanner'
 import { AskAIButton } from '@/components/ai/AskAIButton'
 import { AskAIPanel } from '@/components/ai/AskAIPanel'
 import type { AIErrorSummary } from '@/lib/websocket'
@@ -1718,6 +1719,9 @@ function TerminalHub({
           )}
         </div>
       </div>
+
+      {/* Local Machine Bridge */}
+      <LocalAgentBanner />
 
       {/* Error alert */}
       {terminalError && (
